@@ -3258,88 +3258,7 @@
       });
     })();
   </script>
-<!-- CONEXÃO EM TEMPO REAL COM O FIREBASE (MURALHUB) -->
-<script type="module">
-  import { initializeApp } from "https://gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, doc, setDoc, onSnapshot } from "https://gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-  const firebaseConfig = {
-    apiKey: "AIzaSyBCtAGDR2A1QsAO60hSk3PvnzI_FMKPTMc",
-    authDomain: "firebaseapp.com",
-    projectId: "muralhub",
-    storageBucket: "muralhub.firebasestorage.app",
-    messagingSenderId: "447659367437",
-    appId: "1:447659367437:web:365225862a44c406f40944"
-  };
-
-  const app = initializeApp(firebaseConfig);
-  const db = getFirestore(app);
-  const cloudDocRef = doc(db, "muralhub_rede", "estado_global");
-
-  let isApplyingCloudUpdate = false;
-  let lastSavedJson = "";
-
-  const originalSetItem = localStorage.setItem.bind(localStorage);
-  localStorage.setItem = function (key, value) {
-    originalSetItem(key, value);
-    if (key === "muralhub_local_state_v1" && !isApplyingCloudUpdate && value !== lastSavedJson) {
-      try {
-        const parsed = JSON.parse(value);
-        const { currentUserId, preferences, ...sharedData } = parsed;
-        lastSavedJson = value;
-        setDoc(cloudDocRef, {
-          ...sharedData,
-          updatedAt: Date.now()
-        }, { merge: true }).catch((err) => console.warn("Sincronizando...", err));
-      } catch (e) {}
-    }
-  };
-
-  onSnapshot(cloudDocRef, (snapshot) => {
-    if (!snapshot.exists()) return;
-    const cloudData = snapshot.data();
-    try {
-      const localRaw = localStorage.getItem("muralhub_local_state_v1");
-      const localData = localRaw ? JSON.parse(localRaw) : {};
-
-      const mergedUsers = [...(cloudData.users || [])];
-      (localData.users || []).forEach((lu) => {
-        if (!mergedUsers.some((cu) => cu.usernameLower === lu.usernameLower)) {
-          mergedUsers.push(lu);
-        }
-      });
-
-      const nextState = {
-        ...localData,
-        users: mergedUsers,
-        posts: cloudData.posts || localData.posts || [],
-        mydays: cloudData.mydays || localData.mydays || [],
-        notifications: cloudData.notifications || localData.notifications || [],
-        reports: cloudData.reports || localData.reports || [],
-        globalAnnouncements: cloudData.globalAnnouncements || localData.globalAnnouncements || [],
-        messagesByChat: { ...(localData.messagesByChat || {}), ...(cloudData.messagesByChat || {}) },
-        currentUserId: localData.currentUserId || null,
-        preferences: localData.preferences || { theme: "light", language: "pt-BR" }
-      };
-
-      const serialized = JSON.stringify(nextState);
-      if (serialized !== localRaw) {
-        isApplyingCloudUpdate = true;
-        lastSavedJson = serialized;
-        originalSetItem("muralhub_local_state_v1", serialized);
-        originalSetItem("muralhub_saved_accounts_v1", JSON.stringify(mergedUsers));
-        isApplyingCloudUpdate = false;
-
-        if (nextState.currentUserId && document.getElementById("app-shell") && !document.getElementById("app-shell").classList.contains("hidden")) {
-          const activeNav = document.querySelector(".js-nav-item.bg-brand-400");
-          if (activeNav) activeNav.click();
-        }
-      }
-    } catch (e) {
-      isApplyingCloudUpdate = false;
-    }
-  });
-</script><!-- CONEXAO BLINDADA MURALHUB -->
+<!-- CONEXAO BLINDADA MURALHUB -->
 <script type="module">
   const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
 
@@ -3425,26 +3344,37 @@
         });
       });
     } catch (e) {}
-  };
-
+  }; 
   function applyCloud(patch) {
     try {
       const raw = localStorage.getItem("muralhub_local_state_v1");
       const local = raw ? JSON.parse(raw) : {};
       const next = { ...local };
+      let newUsersArrived = false;
+
       if (patch.users) {
         const merged = [...patch.users];
-        (local.users || []).forEach((lu) => { if (!merged.some((cu) => cu.usernameLower === lu.usernameLower)) merged.push(lu); });
+        (local.users || []).forEach((lu) => {
+          if (!merged.some((cu) => cu.usernameLower === lu.usernameLower)) merged.push(lu);
+        });
+        if (merged.length > (local.users || []).length) newUsersArrived = true;
         next.users = merged;
       }
       if (patch.posts) next.posts = patch.posts;
       if (patch.messagesByChat) next.messagesByChat = { ...(local.messagesByChat || {}), ...patch.messagesByChat };
+
       const str = JSON.stringify(next);
       if (str !== raw) {
         syncing = true; lastJson = str;
         origSet("muralhub_local_state_v1", str);
         if (next.users) origSet("muralhub_saved_accounts_v1", JSON.stringify(next.users));
         syncing = false;
+
+        if (!next.currentUserId && newUsersArrived && !sessionStorage.getItem("mh_synced_reload")) {
+          sessionStorage.setItem("mh_synced_reload", "1");
+          location.reload();
+          return;
+        }
         const nav = document.querySelector(".js-nav-item.bg-brand-400");
         if (next.currentUserId && nav) nav.click();
       }
