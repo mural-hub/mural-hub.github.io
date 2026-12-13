@@ -1,0 +1,3262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MuralHub — Segurança, Privacidade e Regras Legais</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Inter', 'system-ui', '-apple-system', 'sans-serif']
+          },
+          colors: {
+            brand: {
+              50: '#fffbeb',
+              100: '#fef3c7',
+              200: '#fde68a',
+              300: '#fcd34d',
+              400: '#fbbf24',
+              500: '#f59e0b',
+              600: '#d97706',
+              700: '#b45309'
+            },
+            darkbg: {
+              base: '#0f0e0c',
+              surface: '#171512',
+              elevated: '#211e1a',
+              border: '#332e27'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .mh-card {
+      border-radius: 1.25rem;
+      border: 1px solid rgba(217, 119, 6, 0.16);
+      box-shadow: 0 6px 24px -10px rgba(15, 23, 42, 0.08);
+    }
+    .dark .mh-card {
+      border-color: #332e27;
+      box-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.55);
+    }
+    .mh-btn {
+      transition: transform 120ms ease, background-color 150ms ease, opacity 150ms ease;
+      cursor: pointer;
+    }
+    .mh-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .mh-fade-in {
+      animation: mhFadeIn 0.2s ease-out;
+    }
+    @keyframes mhFadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#faf7f2] text-slate-900 dark:bg-darkbg-base dark:text-slate-100 antialiased">
+
+  <!-- CONTAINER DE TOASTS (SEM ALERT/CONFIRM) -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[140] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-3 sm:px-0"></div>
+
+  <!-- MODAL GENÉRICO -->
+  <div id="mh-modal" class="hidden fixed inset-0 z-[120] bg-black/60 backdrop-blur-[2px] p-3 sm:p-6 flex items-center justify-center overflow-y-auto">
+    <div id="mh-modal-panel" class="w-full max-w-lg bg-white dark:bg-darkbg-surface border border-brand-200 dark:border-darkbg-border rounded-3xl p-4 sm:p-6 shadow-2xl mh-fade-in my-auto"></div>
+  </div>
+
+  <!-- TELA DE ACESSO / CADASTRO -->
+  <div id="auth-screen" class="min-h-screen flex items-center justify-center px-4 py-8">
+    <div class="w-full max-w-md mh-card bg-white dark:bg-darkbg-surface p-5 sm:p-7 mh-fade-in">
+      <!-- Topo com marca e idioma -->
+      <div class="flex items-center justify-between gap-2 mb-5">
+        <div class="flex items-center gap-2.5">
+          <div id="auth-logo-slot"></div>
+          <div>
+            <h1 class="font-display font-extrabold text-lg tracking-tight">MuralHub</h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Rede social segura · LGPD &amp; Marco Civil</p>
+          </div>
+        </div>
+        <select id="auth-lang-select" aria-label="Idioma" class="rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-2.5 py-1.5 text-xs font-semibold">
+          <option value="pt-BR">Português (Brasil)</option>
+          <option value="pt-PT">Português (Portugal)</option>
+          <option value="en-US">English</option>
+          <option value="es-ES">Español</option>
+          <option value="zh-CN">中文 (简体)</option>
+          <option value="ja-JP">日本語</option>
+          <option value="it-IT">Italiano</option>
+          <option value="fr-FR">Français</option>
+          <option value="ko-KR">한국어</option>
+        </select>
+      </div>
+
+      <!-- Contas salvas neste navegador -->
+      <div id="device-accounts-box" class="hidden mb-4 p-3 rounded-2xl bg-brand-50/80 dark:bg-darkbg-elevated border border-brand-200 dark:border-darkbg-border">
+        <p class="text-[11px] font-bold text-amber-900 dark:text-brand-300 mb-2">Contas salvas neste dispositivo:</p>
+        <div id="device-accounts-list" class="flex flex-wrap gap-1.5"></div>
+      </div>
+
+      <!-- Abas Entrar / Criar Conta -->
+      <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-darkbg-elevated mb-5">
+        <button type="button" id="tab-login" class="mh-btn py-2 rounded-xl text-xs font-bold bg-white dark:bg-darkbg-surface text-slate-900 dark:text-white shadow-xs">Entrar</button>
+        <button type="button" id="tab-register" class="mh-btn py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400">Criar conta</button>
+      </div>
+
+      <!-- FORMULÁRIO DE LOGIN -->
+      <form id="login-form" class="space-y-3.5">
+        <div>
+          <label for="login-username" class="block text-xs font-semibold mb-1">Nome de usuário (@)</label>
+          <input id="login-username" type="text" required placeholder="ex: ana.silva" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 text-sm outline-none focus:border-brand-500" />
+        </div>
+
+        <div>
+          <label for="login-email" class="block text-xs font-semibold mb-1">E-mail da conta</label>
+          <input id="login-email" type="email" required placeholder="voce@exemplo.com" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 text-sm outline-none focus:border-brand-500" />
+        </div>
+
+        <div>
+          <label for="login-password" class="block text-xs font-semibold mb-1">Senha</label>
+          <div class="relative flex items-center">
+            <input id="login-password" type="password" required placeholder="Sua senha" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 pr-11 text-sm outline-none focus:border-brand-500" />
+            <button type="button" data-toggle-pass="login-password" aria-label="Mostrar ou ocultar senha" class="js-toggle-pass mh-btn absolute right-2.5 px-2 py-1 text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white">👁</button>
+          </div>
+        </div>
+
+        <button type="submit" class="mh-btn w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-900 font-extrabold text-sm shadow-sm">
+          Entrar no MuralHub
+        </button>
+      </form>
+
+      <!-- FORMULÁRIO DE CADASTRO -->
+      <form id="register-form" class="hidden space-y-3.5">
+        <!-- Prévia e reenquadramento da foto de perfil -->
+        <div class="flex items-center gap-3.5 p-3 rounded-2xl bg-brand-50/60 dark:bg-darkbg-elevated border border-brand-200/80 dark:border-darkbg-border">
+          <img id="reg-avatar-preview" src="" alt="Prévia do avatar" class="w-14 h-14 rounded-2xl object-cover border border-brand-300 shrink-0 bg-brand-100" />
+          <div class="flex-1 min-w-0">
+            <p class="text-xs font-bold">Foto de perfil (opcional)</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Sem foto, usamos a inicial do seu nome de exibição.</p>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+              <label for="reg-avatar-file" class="mh-btn px-2.5 py-1 rounded-lg bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border text-[11px] font-bold">
+                Escolher foto
+              </label>
+              <input id="reg-avatar-file" type="file" accept="image/*" class="hidden" />
+              <button type="button" id="reg-crop-btn" class="hidden mh-btn px-2.5 py-1 rounded-lg bg-brand-200 text-slate-900 text-[11px] font-bold">
+                Reenquadrar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label for="reg-displayname" class="block text-xs font-semibold mb-1">Nome de exibição <span class="text-rose-500">*</span></label>
+          <input id="reg-displayname" type="text" required maxlength="40" placeholder="Como as pessoas vão te ver" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 text-sm outline-none focus:border-brand-500" />
+          <p id="reg-displayname-feedback" class="text-[11px] mt-1 text-slate-500">Obrigatório. Pode repetir entre usuários; termos inadequados são bloqueados.</p>
+        </div>
+
+        <div>
+          <label for="reg-username" class="block text-xs font-semibold mb-1">Nome de usuário (@) <span class="text-rose-500">*</span></label>
+          <input id="reg-username" type="text" required maxlength="24" placeholder="ex: joao.mural" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 text-sm outline-none focus:border-brand-500" />
+          <p id="reg-username-feedback" class="text-[11px] mt-1 text-slate-500">Apenas letras minúsculas, números, ponto e sublinhado.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="reg-email" class="block text-xs font-semibold mb-1">E-mail <span class="text-rose-500">*</span></label>
+            <input id="reg-email" type="email" required placeholder="voce@exemplo.com" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 text-sm outline-none focus:border-brand-500" />
+          </div>
+          <div>
+            <label for="reg-birthdate" class="block text-xs font-semibold mb-1">Data de nascimento <span class="text-rose-500">*</span></label>
+            <input id="reg-birthdate" type="date" required class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 text-sm outline-none focus:border-brand-500" />
+          </div>
+        </div>
+        <p id="reg-age-feedback" class="text-[11px] text-slate-500">Idade mínima: 13 anos (ECA e LGPD). Sua data nunca aparece no perfil público.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="reg-password" class="block text-xs font-semibold mb-1">Senha <span class="text-rose-500">*</span></label>
+            <div class="relative flex items-center">
+              <input id="reg-password" type="password" required minlength="6" placeholder="Mín. 6 caracteres" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-brand-500" />
+              <button type="button" data-toggle-pass="reg-password" aria-label="Mostrar senha" class="js-toggle-pass mh-btn absolute right-2 px-1.5 py-1 text-xs font-bold text-slate-500">👁</button>
+            </div>
+          </div>
+          <div>
+            <label for="reg-password-confirm" class="block text-xs font-semibold mb-1">Confirmar senha <span class="text-rose-500">*</span></label>
+            <div class="relative flex items-center">
+              <input id="reg-password-confirm" type="password" required minlength="6" placeholder="Repita a senha" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-brand-500" />
+              <button type="button" data-toggle-pass="reg-password-confirm" aria-label="Mostrar confirmação de senha" class="js-toggle-pass mh-btn absolute right-2 px-1.5 py-1 text-xs font-bold text-slate-500">👁</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Caixinha obrigatória de aceite legal (começa desmarcada) -->
+        <label class="flex items-start gap-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-darkbg-elevated border border-slate-200 dark:border-darkbg-border cursor-pointer">
+          <input id="reg-accept-legal" type="checkbox" class="mt-0.5 w-4 h-4 accent-amber-500 rounded shrink-0" />
+          <span class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+            Li e concordo com os
+            <button type="button" data-legal-doc="terms" class="js-open-legal mh-btn font-bold text-amber-700 dark:text-brand-400 underline">Termos de Uso</button>
+            e a
+            <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn font-bold text-amber-700 dark:text-brand-400 underline">Política de Privacidade</button>.
+          </span>
+        </label>
+
+        <button type="submit" class="mh-btn w-full py-2.5 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-900 font-extrabold text-sm shadow-sm">
+          Criar minha conta
+        </button>
+      </form>
+
+      <p class="mt-4 text-[11px] text-center text-slate-500 dark:text-slate-400 leading-relaxed">
+        Modo local ativo no navegador: seus dados ficam salvos apenas neste dispositivo até conectar um backend externo (como o Supabase).
+      </p>
+
+      <footer class="mt-4 pt-3 border-t border-slate-200 dark:border-darkbg-border flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+        <button type="button" data-legal-doc="terms" class="js-open-legal mh-btn hover:text-amber-700 dark:hover:text-brand-400 underline">Termos de Uso</button>
+        <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn hover:text-amber-700 dark:hover:text-brand-400 underline">Política de Privacidade</button>
+        <button type="button" data-legal-doc="rules" class="js-open-legal mh-btn hover:text-amber-700 dark:hover:text-brand-400 underline">Regras da Comunidade</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- APLICAÇÃO PRINCIPAL -->
+  <div id="app-shell" class="hidden min-h-screen flex">
+    <!-- Barra lateral desktop -->
+    <aside class="hidden md:flex md:w-64 lg:w-72 fixed inset-y-0 left-0 z-30 flex-col justify-between border-r border-brand-200/80 dark:border-darkbg-border bg-white/95 dark:bg-darkbg-surface/95 backdrop-blur-xs p-4">
+      <div class="space-y-5">
+        <div class="flex items-center justify-between px-2">
+          <div class="flex items-center gap-2.5">
+            <div id="sidebar-logo-slot"></div>
+            <div>
+              <span class="font-display font-extrabold text-base tracking-tight block leading-none">MuralHub</span>
+              <span class="text-[10px] font-semibold text-amber-700 dark:text-brand-400">Mural da Comunidade</span>
+            </div>
+          </div>
+          <button type="button" id="btn-toggle-theme" aria-label="Alternar tema" class="mh-btn p-2 rounded-xl bg-slate-100 dark:bg-darkbg-elevated text-xs font-bold">🌓</button>
+        </div>
+
+        <nav id="desktop-nav" class="space-y-1"></nav>
+      </div>
+
+      <div id="sidebar-user-card" class="p-3 rounded-2xl bg-brand-50/80 dark:bg-darkbg-elevated border border-brand-200/80 dark:border-darkbg-border"></div>
+    </aside>
+
+    <!-- Conteúdo principal -->
+    <main class="flex-1 md:ml-64 lg:ml-72 pb-20 md:pb-8">
+      <!-- Topo mobile -->
+      <header class="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-white/95 dark:bg-darkbg-surface/95 backdrop-blur-xs border-b border-brand-200/70 dark:border-darkbg-border">
+        <div class="flex items-center gap-2">
+          <div id="mobile-logo-slot"></div>
+          <span class="font-display font-extrabold text-base">MuralHub</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" id="mobile-btn-theme" class="mh-btn px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-darkbg-elevated text-xs font-bold">🌓</button>
+          <button type="button" id="mobile-btn-new-post" class="mh-btn px-3 py-1.5 rounded-xl bg-brand-400 text-slate-900 text-xs font-extrabold">+ Postar</button>
+        </div>
+      </header>
+
+      <div class="max-w-4xl mx-auto px-3 sm:px-6 pt-3">
+        <div class="px-3.5 py-2 rounded-2xl bg-brand-50 dark:bg-darkbg-elevated border border-brand-200 dark:border-darkbg-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-amber-950 dark:text-brand-200">
+          <span><strong>Armazenamento local ativo:</strong> seu perfil, posts, vídeos, MyDay, favoritos e mensagens ficam salvos neste navegador até conectar um backend externo (como o Supabase).</span>
+          <button type="button" id="banner-reset-local-btn" class="mh-btn underline font-bold text-amber-800 dark:text-brand-400">Limpar dados locais</button>
+        </div>
+      </div>
+
+      <div id="main-view-container" class="max-w-4xl mx-auto px-3 sm:px-6 pt-4"></div>
+
+      <footer class="max-w-4xl mx-auto px-3 sm:px-6 mt-8 pt-4 border-t border-brand-200/80 dark:border-darkbg-border flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+        <span>© MuralHub · Em conformidade com LGPD, Marco Civil, ECA e CDC.</span>
+        <div class="flex flex-wrap items-center gap-4 font-semibold">
+          <button type="button" data-legal-doc="terms" class="js-open-legal mh-btn hover:text-amber-700 dark:hover:text-brand-400 underline">Termos de Uso</button>
+          <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn hover:text-amber-700 dark:hover:text-brand-400 underline">Política de Privacidade</button>
+          <button type="button" data-legal-doc="rules" class="js-open-legal mh-btn hover:text-amber-700 dark:hover:text-brand-400 underline">Regras da Comunidade</button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Navegação inferior mobile -->
+    <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-brand-200 dark:border-darkbg-border bg-white/95 dark:bg-darkbg-surface/95 backdrop-blur-xs px-2 py-1.5 flex items-center justify-around"></nav>
+  </div>
+
+  <!-- BARRA DISCRETA DE COOKIES (LGPD) -->
+  <div id="cookie-consent-banner" class="hidden fixed bottom-16 md:bottom-4 inset-x-3 sm:inset-x-6 z-[105] max-w-3xl mx-auto mh-card p-3.5 sm:px-5 sm:py-3.5 bg-white/98 dark:bg-darkbg-elevated/98 border-brand-400 shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mh-fade-in">
+    <p id="cookie-banner-text" class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+      Usamos cookies e armazenamento local essenciais para manter sua sessão segura, lembrar suas preferências e cumprir o Marco Civil e a LGPD. Veja nossa
+      <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn font-bold text-amber-700 dark:text-brand-400 underline">Política de Privacidade</button>.
+    </p>
+    <button type="button" id="btn-accept-cookies" class="mh-btn px-4 py-2 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-900 font-bold text-xs shrink-0">
+      Aceitar cookies
+    </button>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'muralhub_local_state_v1';
+      const ACCOUNTS_BACKUP_KEY = 'muralhub_saved_accounts_v1';
+      const OFFICIAL_ADMIN_EMAIL = 'contato.muralgram@gmail.com';
+      const MIN_AGE_YEARS = 13;
+      const SIX_MONTHS_MS = 180 * 24 * 60 * 60 * 1000;
+      const GLOBAL_NOTICE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+      const SUPPORTED_LANGUAGES = ['pt-BR', 'pt-PT', 'en-US', 'es-ES', 'zh-CN', 'ja-JP', 'it-IT', 'fr-FR', 'ko-KR'];
+
+      const TRANSLATIONS = {
+        'pt-BR': {
+          htmlLang: 'pt-BR',
+          tagline: 'Rede social segura · LGPD & Marco Civil',
+          communitySub: 'Mural da Comunidade',
+          savedAccountsLabel: 'Contas salvas neste dispositivo:',
+          tabLogin: 'Entrar',
+          tabRegister: 'Criar conta',
+          loginUsernameLabel: 'Nome de usuário (@)',
+          loginEmailLabel: 'E-mail da conta',
+          loginPasswordLabel: 'Senha',
+          loginPasswordPlaceholder: 'Sua senha',
+          loginSubmit: 'Entrar no MuralHub',
+          avatarOptionalTitle: 'Foto de perfil (opcional)',
+          avatarOptionalDesc: 'Sem foto, é usada a inicial do nome de exibição.',
+          choosePhoto: 'Escolher foto',
+          recrop: 'Reenquadrar',
+          displayNameLabel: 'Nome de exibição',
+          displayNamePlaceholder: 'Como as pessoas vão ver o perfil',
+          displayNameHint: 'Obrigatório. Pode repetir entre usuários; termos inadequados são bloqueados.',
+          usernameLabel: 'Nome de usuário (@)',
+          usernameHint: 'Único por conta (letras, números, ponto e sublinhado).',
+          emailLabel: 'E-mail',
+          birthDateLabel: 'Data de nascimento',
+          ageHint: 'Idade mínima: 13 anos (ECA e LGPD). A data não aparece no perfil público.',
+          passwordLabel: 'Senha',
+          passwordPlaceholder: 'Mín. 6 caracteres',
+          confirmPasswordLabel: 'Confirmar senha',
+          confirmPasswordPlaceholder: 'Repita a senha',
+          legalAgreePrefix: 'Li e concordo com os',
+          legalAgreeMiddle: 'e a',
+          termsLink: 'Termos de Uso',
+          privacyLink: 'Política de Privacidade',
+          rulesLink: 'Regras da Comunidade',
+          createAccountSubmit: 'Criar conta',
+          localAuthNote: 'Modo local ativo no navegador: os dados ficam salvos apenas neste dispositivo até conectar um backend externo (como o Supabase).',
+          localStorageBanner: '<strong>Armazenamento local ativo:</strong> perfil, posts, vídeos, MyDay, favoritos e mensagens ficam salvos neste navegador até conectar um backend externo (como o Supabase).',
+          clearLocalDataBtn: 'Limpar dados locais',
+          footerCopyright: '© MuralHub · Em conformidade com LGPD, Marco Civil, ECA e CDC.',
+          cookiePrefix: 'São utilizados cookies e armazenamento local essenciais para manter a sessão segura, lembrar preferências e cumprir o Marco Civil e a LGPD. Consulte a',
+          acceptCookiesBtn: 'Aceitar cookies',
+          navFeed: 'Mural',
+          navExplore: 'Explorar',
+          navCreate: 'Criar',
+          navNotifications: 'Notificações',
+          navMessages: 'Mensagens',
+          navProfile: 'Perfil',
+          navSettings: 'Configurações',
+          navAdmin: 'Painel Admin',
+          mobilePostBtn: '+ Postar',
+          logoutBtn: 'Sair da conta',
+          deleteBtn: 'Excluir',
+          likeBtn: 'Curtir',
+          emptyFeedTitle: 'O Mural ainda está vazio',
+          emptyFeedDesc: 'Crie a primeira publicação na aba <strong>Criar</strong> para começar.',
+          exploreTitle: 'Pessoas no MuralHub',
+          exploreEmpty: 'Ainda não há outros usuários cadastrados neste navegador.',
+          createTitle: 'Nova publicação',
+          captionLabel: 'Texto da postagem',
+          captionPlaceholder: 'Compartilhe algo legal com a comunidade...',
+          imageOptionalLabel: 'Imagem (opcional)',
+          publishBtn: 'Publicar no Mural',
+          notificationsTitle: 'Notificações',
+          notificationsEmpty: 'Nenhuma notificação por enquanto.',
+          messagesTitle: 'Mensagens',
+          messagesNoContacts: 'Cadastre outra conta para testar mensagens diretas.',
+          messagesEmpty: 'Sem mensagens ainda.',
+          messagePlaceholder: 'Escreva uma mensagem...',
+          sendBtn: 'Enviar',
+          postsCountSuffix: 'publicação(ões)',
+          editProfileBtn: 'Editar perfil / Foto',
+          settingsTitle: 'Configurações',
+          activeAccountLabel: 'Conta ativa:',
+          emailInfoLabel: 'E-mail:',
+          settingsPersistNote: 'O perfil fica salvo na plataforma mesmo após sair. Para produção multiusuário real, conecte este front-end ao Supabase ou outro backend.',
+          privacyTermsTitle: 'Privacidade e Termos',
+          privacyTermsDesc: 'Consulte os documentos legais ou exerça o direito de exclusão pela LGPD.',
+          lgpdDeleteBtn: 'Excluir conta e apagar dados',
+          resetAllLocalBtn: 'Apagar todos os dados locais',
+          adminTitle: 'Painel Admin · Aviso Global',
+          adminPlaceholder: 'Mensagem que aparecerá para todos em Mural Group / GLOBAL...',
+          adminSendBtn: 'Enviar aviso global',
+          langChangedToast: 'Idioma alterado para'
+        },
+        'pt-PT': {
+          htmlLang: 'pt-PT',
+          tagline: 'Rede social segura · LGPD & Marco Civil',
+          communitySub: 'Mural da Comunidade',
+          savedAccountsLabel: 'Contas guardadas neste dispositivo:',
+          tabLogin: 'Entrar',
+          tabRegister: 'Criar conta',
+          loginUsernameLabel: 'Nome de utilizador (@)',
+          loginEmailLabel: 'E-mail da conta',
+          loginPasswordLabel: 'Palavra-passe',
+          loginPasswordPlaceholder: 'A palavra-passe',
+          loginSubmit: 'Entrar no MuralHub',
+          avatarOptionalTitle: 'Fotografia de perfil (opcional)',
+          avatarOptionalDesc: 'Sem fotografia, é usada a inicial do nome de exibição.',
+          choosePhoto: 'Escolher foto',
+          recrop: 'Reenquadrar',
+          displayNameLabel: 'Nome de exibição',
+          displayNamePlaceholder: 'Como as pessoas vão ver o perfil',
+          displayNameHint: 'Obrigatório. Pode repetir entre utilizadores; termos inadequados são bloqueados.',
+          usernameLabel: 'Nome de utilizador (@)',
+          usernameHint: 'Único por conta (letras, números, ponto e traço inferior).',
+          emailLabel: 'E-mail',
+          birthDateLabel: 'Data de nascimento',
+          ageHint: 'Idade mínima: 13 anos (ECA e LGPD). A data não aparece no perfil público.',
+          passwordLabel: 'Palavra-passe',
+          passwordPlaceholder: 'Mín. 6 caracteres',
+          confirmPasswordLabel: 'Confirmar palavra-passe',
+          confirmPasswordPlaceholder: 'Repita a palavra-passe',
+          legalAgreePrefix: 'Li e concordo com os',
+          legalAgreeMiddle: 'e a',
+          termsLink: 'Termos de Utilização',
+          privacyLink: 'Política de Privacidade',
+          rulesLink: 'Regras da Comunidade',
+          createAccountSubmit: 'Criar conta',
+          localAuthNote: 'Modo local ativo no navegador: os dados ficam guardados apenas neste dispositivo até ligar um backend externo (como o Supabase).',
+          localStorageBanner: '<strong>Armazenamento local ativo:</strong> perfil, publicações, vídeos, MyDay, favoritos e mensagens ficam guardados neste navegador até ligar um backend externo (como o Supabase).',
+          clearLocalDataBtn: 'Limpar dados locais',
+          footerCopyright: '© MuralHub · Em conformidade com LGPD, Marco Civil, ECA e CDC.',
+          cookiePrefix: 'São utilizados cookies e armazenamento local essenciais para manter a sessão segura, lembrar preferências e cumprir o Marco Civil e a LGPD. Consulte a',
+          acceptCookiesBtn: 'Aceitar cookies',
+          navFeed: 'Mural',
+          navExplore: 'Explorar',
+          navCreate: 'Criar',
+          navNotifications: 'Notificações',
+          navMessages: 'Mensagens',
+          navProfile: 'Perfil',
+          navSettings: 'Definições',
+          navAdmin: 'Painel Admin',
+          mobilePostBtn: '+ Publicar',
+          logoutBtn: 'Terminar sessão',
+          deleteBtn: 'Eliminar',
+          likeBtn: 'Gostar',
+          emptyFeedTitle: 'O Mural ainda está vazio',
+          emptyFeedDesc: 'Crie a primeira publicação no separador <strong>Criar</strong> para começar.',
+          exploreTitle: 'Pessoas no MuralHub',
+          exploreEmpty: 'Ainda não existem outros utilizadores registados neste navegador.',
+          createTitle: 'Nova publicação',
+          captionLabel: 'Texto da publicação',
+          captionPlaceholder: 'Partilhe algo interessante com a comunidade...',
+          imageOptionalLabel: 'Imagem (opcional)',
+          publishBtn: 'Publicar no Mural',
+          notificationsTitle: 'Notificações',
+          notificationsEmpty: 'Sem notificações de momento.',
+          messagesTitle: 'Mensagens',
+          messagesNoContacts: 'Registe outra conta para testar mensagens diretas.',
+          messagesEmpty: 'Ainda sem mensagens.',
+          messagePlaceholder: 'Escreva uma mensagem...',
+          sendBtn: 'Enviar',
+          postsCountSuffix: 'publicação(ões)',
+          editProfileBtn: 'Editar perfil / Foto',
+          settingsTitle: 'Definições',
+          activeAccountLabel: 'Conta ativa:',
+          emailInfoLabel: 'E-mail:',
+          settingsPersistNote: 'O perfil mantém-se guardado na plataforma mesmo após sair. Para produção multiutilizador real, ligue este front-end ao Supabase ou outro backend.',
+          privacyTermsTitle: 'Privacidade e Termos',
+          privacyTermsDesc: 'Consulte os documentos legais ou exerça o direito de eliminação ao abrigo da LGPD.',
+          lgpdDeleteBtn: 'Eliminar conta e apagar dados',
+          resetAllLocalBtn: 'Apagar todos os dados locais',
+          adminTitle: 'Painel Admin · Aviso Global',
+          adminPlaceholder: 'Mensagem que aparecerá para todos em Mural Group / GLOBAL...',
+          adminSendBtn: 'Enviar aviso global',
+          langChangedToast: 'Idioma alterado para'
+        },
+        'en-US': {
+          htmlLang: 'en',
+          tagline: 'Safe social network · LGPD & Marco Civil',
+          communitySub: 'Community Wall',
+          savedAccountsLabel: 'Accounts saved on this device:',
+          tabLogin: 'Sign in',
+          tabRegister: 'Create account',
+          loginUsernameLabel: 'Username (@)',
+          loginEmailLabel: 'Account email',
+          loginPasswordLabel: 'Password',
+          loginPasswordPlaceholder: 'Password',
+          loginSubmit: 'Sign in to MuralHub',
+          avatarOptionalTitle: 'Profile photo (optional)',
+          avatarOptionalDesc: 'Without a photo, the initial of the display name is used.',
+          choosePhoto: 'Choose photo',
+          recrop: 'Re-crop',
+          displayNameLabel: 'Display name',
+          displayNamePlaceholder: 'How people will see the profile',
+          displayNameHint: 'Required. May repeat across users; inappropriate terms are blocked.',
+          usernameLabel: 'Username (@)',
+          usernameHint: 'Unique per account (letters, numbers, dot, and underscore).',
+          emailLabel: 'Email',
+          birthDateLabel: 'Date of birth',
+          ageHint: 'Minimum age: 13 (ECA and LGPD). The birth date never appears on the public profile.',
+          passwordLabel: 'Password',
+          passwordPlaceholder: 'Min. 6 characters',
+          confirmPasswordLabel: 'Confirm password',
+          confirmPasswordPlaceholder: 'Repeat password',
+          legalAgreePrefix: 'I have read and agree to the',
+          legalAgreeMiddle: 'and the',
+          termsLink: 'Terms of Use',
+          privacyLink: 'Privacy Policy',
+          rulesLink: 'Community Rules',
+          createAccountSubmit: 'Create account',
+          localAuthNote: 'Local browser mode active: data stays saved only on this device until an external backend (such as Supabase) is connected.',
+          localStorageBanner: '<strong>Local storage active:</strong> profile, posts, videos, MyDay, favorites, and messages stay saved in this browser until an external backend (such as Supabase) is connected.',
+          clearLocalDataBtn: 'Clear local data',
+          footerCopyright: '© MuralHub · Compliant with LGPD, Marco Civil, ECA, and CDC.',
+          cookiePrefix: 'Essential cookies and local storage are used to keep sessions safe, remember preferences, and comply with Marco Civil and LGPD. See the',
+          acceptCookiesBtn: 'Accept cookies',
+          navFeed: 'Wall',
+          navExplore: 'Explore',
+          navCreate: 'Create',
+          navNotifications: 'Notifications',
+          navMessages: 'Messages',
+          navProfile: 'Profile',
+          navSettings: 'Settings',
+          navAdmin: 'Admin Panel',
+          mobilePostBtn: '+ Post',
+          logoutBtn: 'Sign out',
+          deleteBtn: 'Delete',
+          likeBtn: 'Like',
+          emptyFeedTitle: 'The Wall is still empty',
+          emptyFeedDesc: 'Create the first post in the <strong>Create</strong> tab to get started.',
+          exploreTitle: 'People on MuralHub',
+          exploreEmpty: 'No other users registered in this browser yet.',
+          createTitle: 'New post',
+          captionLabel: 'Post text',
+          captionPlaceholder: 'Share something cool with the community...',
+          imageOptionalLabel: 'Image (optional)',
+          publishBtn: 'Publish to Wall',
+          notificationsTitle: 'Notifications',
+          notificationsEmpty: 'No notifications yet.',
+          messagesTitle: 'Messages',
+          messagesNoContacts: 'Create another account to test direct messages.',
+          messagesEmpty: 'No messages yet.',
+          messagePlaceholder: 'Write a message...',
+          sendBtn: 'Send',
+          postsCountSuffix: 'post(s)',
+          editProfileBtn: 'Edit profile / Photo',
+          settingsTitle: 'Settings',
+          activeAccountLabel: 'Active account:',
+          emailInfoLabel: 'Email:',
+          settingsPersistNote: 'The profile stays saved on the platform even after signing out. For real multi-user production, connect this front-end to Supabase or another backend.',
+          privacyTermsTitle: 'Privacy and Terms',
+          privacyTermsDesc: 'Review the legal documents or exercise the deletion right under LGPD.',
+          lgpdDeleteBtn: 'Delete account and erase data',
+          resetAllLocalBtn: 'Erase all local data',
+          adminTitle: 'Admin Panel · Global Notice',
+          adminPlaceholder: 'Message that will appear for everyone in Mural Group / GLOBAL...',
+          adminSendBtn: 'Send global notice',
+          langChangedToast: 'Language changed to'
+        },
+        'es-ES': {
+          htmlLang: 'es',
+          tagline: 'Red social segura · LGPD y Marco Civil',
+          communitySub: 'Mural de la Comunidad',
+          savedAccountsLabel: 'Cuentas guardadas en este dispositivo:',
+          tabLogin: 'Iniciar sesión',
+          tabRegister: 'Crear cuenta',
+          loginUsernameLabel: 'Nombre de usuario (@)',
+          loginEmailLabel: 'Correo de la cuenta',
+          loginPasswordLabel: 'Contraseña',
+          loginPasswordPlaceholder: 'Tu contraseña',
+          loginSubmit: 'Entrar en MuralHub',
+          avatarOptionalTitle: 'Foto de perfil (opcional)',
+          avatarOptionalDesc: 'Sin foto, usamos la inicial de tu nombre visible.',
+          choosePhoto: 'Elegir foto',
+          recrop: 'Reencuadrar',
+          displayNameLabel: 'Nombre visible',
+          displayNamePlaceholder: 'Cómo te verán los demás',
+          displayNameHint: 'Obligatorio. Puede repetirse entre usuarios; los términos inadecuados están bloqueados.',
+          usernameLabel: 'Nombre de usuario (@)',
+          usernameHint: 'Único por cuenta (letras, números, punto y guion bajo).',
+          emailLabel: 'Correo electrónico',
+          birthDateLabel: 'Fecha de nacimiento',
+          ageHint: 'Edad mínima: 13 años (ECA y LGPD). Tu fecha nunca aparece en tu perfil público.',
+          passwordLabel: 'Contraseña',
+          passwordPlaceholder: 'Mín. 6 caracteres',
+          confirmPasswordLabel: 'Confirmar contraseña',
+          confirmPasswordPlaceholder: 'Repite la contraseña',
+          legalAgreePrefix: 'Leí y acepto los',
+          legalAgreeMiddle: 'y la',
+          termsLink: 'Términos de Uso',
+          privacyLink: 'Política de Privacidad',
+          rulesLink: 'Reglas de la Comunidad',
+          createAccountSubmit: 'Crear mi cuenta',
+          localAuthNote: 'Modo local activo en el navegador: tus datos quedan guardados solo en este dispositivo hasta conectar un backend externo (como Supabase).',
+          localStorageBanner: '<strong>Almacenamiento local activo:</strong> tu perfil, publicaciones, videos, MyDay, favoritos y mensajes quedan guardados en este navegador hasta conectar un backend externo (como Supabase).',
+          clearLocalDataBtn: 'Limpiar datos locales',
+          footerCopyright: '© MuralHub · Conforme a LGPD, Marco Civil, ECA y CDC.',
+          cookiePrefix: 'Usamos cookies y almacenamiento local esenciales para mantener tu sesión segura, recordar tus preferencias y cumplir con Marco Civil y LGPD. Consulta nuestra',
+          acceptCookiesBtn: 'Aceptar cookies',
+          navFeed: 'Mural',
+          navExplore: 'Explorar',
+          navCreate: 'Crear',
+          navNotifications: 'Notificaciones',
+          navMessages: 'Mensajes',
+          navProfile: 'Perfil',
+          navSettings: 'Configuración',
+          navAdmin: 'Panel Admin',
+          mobilePostBtn: '+ Publicar',
+          logoutBtn: 'Cerrar sesión',
+          deleteBtn: 'Eliminar',
+          likeBtn: 'Me gusta',
+          emptyFeedTitle: 'Tu Mural aún está vacío',
+          emptyFeedDesc: 'Crea la primera publicación en la pestaña <strong>Crear</strong> para empezar.',
+          exploreTitle: 'Personas en MuralHub',
+          exploreEmpty: 'Aún no hay otros usuarios registrados en este navegador.',
+          createTitle: 'Nueva publicación',
+          captionLabel: 'Texto de la publicación',
+          captionPlaceholder: 'Comparte algo genial con la comunidad...',
+          imageOptionalLabel: 'Imagen (opcional)',
+          publishBtn: 'Publicar en el Mural',
+          notificationsTitle: 'Notificaciones',
+          notificationsEmpty: 'Sin notificaciones por ahora.',
+          messagesTitle: 'Mensajes',
+          messagesNoContacts: 'Crea otra cuenta para probar mensajes directos.',
+          messagesEmpty: 'Aún no hay mensajes.',
+          messagePlaceholder: 'Escribe un mensaje...',
+          sendBtn: 'Enviar',
+          postsCountSuffix: 'publicación(es)',
+          editProfileBtn: 'Editar perfil / Foto',
+          settingsTitle: 'Configuración',
+          activeAccountLabel: 'Cuenta activa:',
+          emailInfoLabel: 'Correo:',
+          settingsPersistNote: 'Tu perfil sigue guardado en la plataforma incluso cuando sales. Para producción multiusuario real, conecta este front-end a Supabase u otro backend.',
+          privacyTermsTitle: 'Privacidad y Términos',
+          privacyTermsDesc: 'Revisa nuestros documentos legales o ejerce tu derecho de eliminación según la LGPD.',
+          lgpdDeleteBtn: 'Eliminar mi cuenta y borrar mis datos',
+          resetAllLocalBtn: 'Borrar todos los datos locales',
+          adminTitle: 'Panel Admin · Aviso Global',
+          adminPlaceholder: 'Mensaje que aparecerá para todos en Mural Group / GLOBAL...',
+          adminSendBtn: 'Enviar aviso global',
+          langChangedToast: 'Idioma cambiado a'
+        },
+        'zh-CN': {
+          htmlLang: 'zh-CN',
+          tagline: '安全社交网络 · 符合 LGPD 与互联网民事框架法',
+          communitySub: '社区墙',
+          savedAccountsLabel: '此设备上已保存的账号：',
+          tabLogin: '登录',
+          tabRegister: '创建账号',
+          loginUsernameLabel: '用户名 (@)',
+          loginEmailLabel: '账号邮箱',
+          loginPasswordLabel: '密码',
+          loginPasswordPlaceholder: '输入你的密码',
+          loginSubmit: '登录 MuralHub',
+          avatarOptionalTitle: '头像（可选）',
+          avatarOptionalDesc: '未上传头像时，将使用显示名称的首字符。',
+          choosePhoto: '选择照片',
+          recrop: '重新裁剪',
+          displayNameLabel: '显示名称',
+          displayNamePlaceholder: '其他人看到的名称',
+          displayNameHint: '必填。不同用户可重名；违规或不当词汇将被拦截。',
+          usernameLabel: '用户名 (@)',
+          usernameHint: '每个账号唯一（字母、数字、句点和下划线）。',
+          emailLabel: '电子邮箱',
+          birthDateLabel: '出生日期',
+          ageHint: '最低年龄：13 岁（ECA 与 LGPD）。出生日期不会显示在公开资料中。',
+          passwordLabel: '密码',
+          passwordPlaceholder: '至少 6 个字符',
+          confirmPasswordLabel: '确认密码',
+          confirmPasswordPlaceholder: '再次输入密码',
+          legalAgreePrefix: '我已阅读并同意',
+          legalAgreeMiddle: '和',
+          termsLink: '使用条款',
+          privacyLink: '隐私政策',
+          rulesLink: '社区规则',
+          createAccountSubmit: '创建我的账号',
+          localAuthNote: '浏览器本地模式已启用：在连接外部后端（如 Supabase）之前，数据仅保存在当前设备中。',
+          localStorageBanner: '<strong>本地存储已启用：</strong>在连接外部后端（如 Supabase）之前，你的个人资料、帖子、视频、MyDay、收藏和消息将保存在此浏览器中。',
+          clearLocalDataBtn: '清除本地数据',
+          footerCopyright: '© MuralHub · 遵守 LGPD、Marco Civil、ECA 与 CDC。',
+          cookiePrefix: '我们使用必要的 Cookie 和本地存储来保障会话安全、记住偏好设置并遵守 Marco Civil 与 LGPD。查看我们的',
+          acceptCookiesBtn: '接受 Cookie',
+          navFeed: '动态墙',
+          navExplore: '探索',
+          navCreate: '发布',
+          navNotifications: '通知',
+          navMessages: '消息',
+          navProfile: '个人主页',
+          navSettings: '设置',
+          navAdmin: '管理面板',
+          mobilePostBtn: '+ 发布',
+          logoutBtn: '退出登录',
+          deleteBtn: '删除',
+          likeBtn: '点赞',
+          emptyFeedTitle: '你的动态墙还是空的',
+          emptyFeedDesc: '前往 <strong>发布</strong> 标签页创建第一条内容吧。',
+          exploreTitle: 'MuralHub 成员',
+          exploreEmpty: '此浏览器中还没有其他注册用户。',
+          createTitle: '新建发布',
+          captionLabel: '发布内容',
+          captionPlaceholder: '和社区分享一些有趣的事...',
+          imageOptionalLabel: '图片（可选）',
+          publishBtn: '发布到动态墙',
+          notificationsTitle: '通知',
+          notificationsEmpty: '暂无通知。',
+          messagesTitle: '消息',
+          messagesNoContacts: '创建另一个账号即可测试私信。',
+          messagesEmpty: '暂无消息。',
+          messagePlaceholder: '输入消息...',
+          sendBtn: '发送',
+          postsCountSuffix: '条发布',
+          editProfileBtn: '编辑资料 / 头像',
+          settingsTitle: '设置',
+          activeAccountLabel: '当前账号：',
+          emailInfoLabel: '邮箱：',
+          settingsPersistNote: '即使退出登录，你的个人资料仍会保存在平台中。如需真实多用户生产环境，请将前端连接至 Supabase 或其他后端。',
+          privacyTermsTitle: '隐私与条款',
+          privacyTermsDesc: '随时查看法律文档，或依据 LGPD 行使删除数据的权利。',
+          lgpdDeleteBtn: '删除我的账号并清除数据',
+          resetAllLocalBtn: '清除所有本地数据',
+          adminTitle: '管理面板 · 全局公告',
+          adminPlaceholder: '将在 Mural Group / GLOBAL 中向所有人显示的消息...',
+          adminSendBtn: '发送全局公告',
+          langChangedToast: '语言已切换为'
+        },
+        'ja-JP': {
+          htmlLang: 'ja',
+          tagline: '安全なSNS · LGPD・マルコ・シヴィル準拠',
+          communitySub: 'コミュニティウォール',
+          savedAccountsLabel: 'この端末に保存されたアカウント：',
+          tabLogin: 'ログイン',
+          tabRegister: 'アカウント作成',
+          loginUsernameLabel: 'ユーザー名 (@)',
+          loginEmailLabel: 'アカウントのメール',
+          loginPasswordLabel: 'パスワード',
+          loginPasswordPlaceholder: 'パスワードを入力',
+          loginSubmit: 'MuralHub にログイン',
+          avatarOptionalTitle: 'プロフィール写真（任意）',
+          avatarOptionalDesc: '写真がない場合は表示名の頭文字を使用します。',
+          choosePhoto: '写真を選択',
+          recrop: '再トリミング',
+          displayNameLabel: '表示名',
+          displayNamePlaceholder: '他のユーザーに表示される名前',
+          displayNameHint: '必須。他ユーザーと重複可能ですが、不適切な語句はブロックされます。',
+          usernameLabel: 'ユーザー名 (@)',
+          usernameHint: 'アカウントごとに一意（英数字、ドット、アンダースコア）。',
+          emailLabel: 'メールアドレス',
+          birthDateLabel: '生年月日',
+          ageHint: '対象年齢：13歳以上（ECA・LGPD）。生年月日は公開プロフィールに表示されません。',
+          passwordLabel: 'パスワード',
+          passwordPlaceholder: '6文字以上',
+          confirmPasswordLabel: 'パスワードの確認',
+          confirmPasswordPlaceholder: 'もう一度入力',
+          legalAgreePrefix: '',
+          legalAgreeMiddle: 'と',
+          termsLink: '利用規約',
+          privacyLink: 'プライバシーポリシー',
+          rulesLink: 'コミュニティルール',
+          createAccountSubmit: 'アカウントを作成',
+          localAuthNote: 'ブラウザローカルモード有効：Supabaseなどの外部バックエンドを接続するまで、データはこの端末のみに保存されます。',
+          localStorageBanner: '<strong>ローカルストレージ有効：</strong>Supabaseなどの外部バックエンドを接続するまで、プロフィール、投稿、動画、MyDay、お気に入り、メッセージはこのブラウザに保存されます。',
+          clearLocalDataBtn: 'ローカルデータを消去',
+          footerCopyright: '© MuralHub · LGPD・Marco Civil・ECA・CDC準拠。',
+          cookiePrefix: 'セッションの安全維持、設定の保存、Marco CivilとLGPDへの準拠のため、必要なCookieとローカルストレージを使用します。詳細は',
+          acceptCookiesBtn: 'Cookieに同意',
+          navFeed: 'ウォール',
+          navExplore: '見つける',
+          navCreate: '作成',
+          navNotifications: '通知',
+          navMessages: 'メッセージ',
+          navProfile: 'プロフィール',
+          navSettings: '設定',
+          navAdmin: '管理パネル',
+          mobilePostBtn: '+ 投稿',
+          logoutBtn: 'ログアウト',
+          deleteBtn: '削除',
+          likeBtn: 'いいね',
+          emptyFeedTitle: 'ウォールはまだ空です',
+          emptyFeedDesc: '<strong>作成</strong> タブから最初の投稿を作成しましょう。',
+          exploreTitle: 'MuralHub のメンバー',
+          exploreEmpty: 'このブラウザにはまだ他のユーザーが登録されていません。',
+          createTitle: '新規投稿',
+          captionLabel: '投稿テキスト',
+          captionPlaceholder: 'コミュニティに素敵なことをシェアしよう...',
+          imageOptionalLabel: '画像（任意）',
+          publishBtn: 'ウォールに投稿',
+          notificationsTitle: '通知',
+          notificationsEmpty: 'まだ通知はありません。',
+          messagesTitle: 'メッセージ',
+          messagesNoContacts: 'ダイレクトメッセージをテストするには別のアカウントを作成してください。',
+          messagesEmpty: 'まだメッセージはありません。',
+          messagePlaceholder: 'メッセージを入力...',
+          sendBtn: '送信',
+          postsCountSuffix: '件の投稿',
+          editProfileBtn: 'プロフィール / 写真編集',
+          settingsTitle: '設定',
+          activeAccountLabel: '現在のアカウント：',
+          emailInfoLabel: 'メール：',
+          settingsPersistNote: 'ログアウトしてもプロフィールはプラットフォームに保存されます。本格的なマルチユーザー運用にはSupabaseなどのバックエンドを接続してください。',
+          privacyTermsTitle: 'プライバシーと規約',
+          privacyTermsDesc: '法的ドキュメントの確認や、LGPDに基づくデータ削除リクエストを行えます。',
+          lgpdDeleteBtn: 'アカウントとデータを完全に削除',
+          resetAllLocalBtn: 'すべてのローカルデータを消去',
+          adminTitle: '管理パネル · 全体お知らせ',
+          adminPlaceholder: 'Mural Group / GLOBAL で全員に表示されるメッセージ...',
+          adminSendBtn: '全体お知らせを送信',
+          langChangedToast: '言語を変更しました：'
+        },
+        'it-IT': {
+          htmlLang: 'it',
+          tagline: 'Social network sicuro · LGPD e Marco Civil',
+          communitySub: 'Bacheca della Community',
+          savedAccountsLabel: 'Account salvati su questo dispositivo:',
+          tabLogin: 'Accedi',
+          tabRegister: 'Crea account',
+          loginUsernameLabel: 'Nome utente (@)',
+          loginEmailLabel: 'Email dell’account',
+          loginPasswordLabel: 'Password',
+          loginPasswordPlaceholder: 'La tua password',
+          loginSubmit: 'Accedi a MuralHub',
+          avatarOptionalTitle: 'Foto profilo (facoltativa)',
+          avatarOptionalDesc: 'Senza foto, usiamo l’iniziale del tuo nome visualizzato.',
+          choosePhoto: 'Scegli foto',
+          recrop: 'Ritaglia',
+          displayNameLabel: 'Nome visualizzato',
+          displayNamePlaceholder: 'Come ti vedranno gli altri',
+          displayNameHint: 'Obbligatorio. Può ripetersi tra utenti; i termini inappropriati sono bloccati.',
+          usernameLabel: 'Nome utente (@)',
+          usernameHint: 'Univoco per account (lettere, numeri, punto e trattino basso).',
+          emailLabel: 'Email',
+          birthDateLabel: 'Data di nascita',
+          ageHint: 'Età minima: 13 anni (ECA e LGPD). La tua data non appare mai nel profilo pubblico.',
+          passwordLabel: 'Password',
+          passwordPlaceholder: 'Min. 6 caratteri',
+          confirmPasswordLabel: 'Conferma password',
+          confirmPasswordPlaceholder: 'Ripeti la password',
+          legalAgreePrefix: 'Ho letto e accetto i',
+          legalAgreeMiddle: 'e la',
+          termsLink: 'Termini d’Uso',
+          privacyLink: 'Informativa sulla Privacy',
+          rulesLink: 'Regole della Community',
+          createAccountSubmit: 'Crea il mio account',
+          localAuthNote: 'Modalità locale attiva nel browser: i tuoi dati restano salvati solo su questo dispositivo finché non colleghi un backend esterno (come Supabase).',
+          localStorageBanner: '<strong>Archiviazione locale attiva:</strong> profilo, post, video, MyDay, preferiti e messaggi restano salvati in questo browser finché non colleghi un backend esterno (come Supabase).',
+          clearLocalDataBtn: 'Pulisci dati locali',
+          footerCopyright: '© MuralHub · Conforme a LGPD, Marco Civil, ECA e CDC.',
+          cookiePrefix: 'Usiamo cookie e archiviazione locale essenziali per mantenere sicura la sessione, ricordare le preferenze e rispettare Marco Civil e LGPD. Leggi la nostra',
+          acceptCookiesBtn: 'Accetta cookie',
+          navFeed: 'Bacheca',
+          navExplore: 'Esplora',
+          navCreate: 'Crea',
+          navNotifications: 'Notifiche',
+          navMessages: 'Messaggi',
+          navProfile: 'Profilo',
+          navSettings: 'Impostazioni',
+          navAdmin: 'Pannello Admin',
+          mobilePostBtn: '+ Pubblica',
+          logoutBtn: 'Esci',
+          deleteBtn: 'Elimina',
+          likeBtn: 'Mi piace',
+          emptyFeedTitle: 'La tua Bacheca è ancora vuota',
+          emptyFeedDesc: 'Crea il primo post nella scheda <strong>Crea</strong> per iniziare.',
+          exploreTitle: 'Persone su MuralHub',
+          exploreEmpty: 'Nessun altro utente registrato in questo browser.',
+          createTitle: 'Nuovo post',
+          captionLabel: 'Testo del post',
+          captionPlaceholder: 'Condividi qualcosa di bello con la community...',
+          imageOptionalLabel: 'Immagine (facoltativa)',
+          publishBtn: 'Pubblica in Bacheca',
+          notificationsTitle: 'Notifiche',
+          notificationsEmpty: 'Nessuna notifica al momento.',
+          messagesTitle: 'Messaggi',
+          messagesNoContacts: 'Crea un altro account per testare i messaggi diretti.',
+          messagesEmpty: 'Nessun messaggio ancora.',
+          messagePlaceholder: 'Scrivi un messaggio...',
+          sendBtn: 'Invia',
+          postsCountSuffix: 'post',
+          editProfileBtn: 'Modifica profilo / Foto',
+          settingsTitle: 'Impostazioni',
+          activeAccountLabel: 'Account attivo:',
+          emailInfoLabel: 'Email:',
+          settingsPersistNote: 'Il tuo profilo resta salvato sulla piattaforma anche quando esci. Per una produzione multiutente reale, collega questo front-end a Supabase o un altro backend.',
+          privacyTermsTitle: 'Privacy e Termini',
+          privacyTermsDesc: 'Consulta i nostri documenti legali o esercita il tuo diritto di cancellazione ai sensi della LGPD.',
+          lgpdDeleteBtn: 'Elimina il mio account e cancella i miei dati',
+          resetAllLocalBtn: 'Cancella tutti i dati locali',
+          adminTitle: 'Pannello Admin · Avviso Globale',
+          adminPlaceholder: 'Messaggio che apparirà a tutti in Mural Group / GLOBAL...',
+          adminSendBtn: 'Invia avviso globale',
+          langChangedToast: 'Lingua cambiata in'
+        },
+        'fr-FR': {
+          htmlLang: 'fr',
+          tagline: 'Réseau social sécurisé · LGPD & Marco Civil',
+          communitySub: 'Mur de la Communauté',
+          savedAccountsLabel: 'Comptes enregistrés sur cet appareil :',
+          tabLogin: 'Connexion',
+          tabRegister: 'Créer un compte',
+          loginUsernameLabel: 'Nom d’utilisateur (@)',
+          loginEmailLabel: 'E-mail du compte',
+          loginPasswordLabel: 'Mot de passe',
+          loginPasswordPlaceholder: 'Votre mot de passe',
+          loginSubmit: 'Se connecter à MuralHub',
+          avatarOptionalTitle: 'Photo de profil (facultative)',
+          avatarOptionalDesc: 'Sans photo, nous utilisons l’initiale de votre nom affiché.',
+          choosePhoto: 'Choisir une photo',
+          recrop: 'Recadrer',
+          displayNameLabel: 'Nom affiché',
+          displayNamePlaceholder: 'Comment les autres vous verront',
+          displayNameHint: 'Obligatoire. Peut être répété entre utilisateurs ; les termes inappropriés sont bloqués.',
+          usernameLabel: 'Nom d’utilisateur (@)',
+          usernameHint: 'Unique par compte (lettres, chiffres, point et tiret bas).',
+          emailLabel: 'E-mail',
+          birthDateLabel: 'Date de naissance',
+          ageHint: 'Âge minimum : 13 ans (ECA et LGPD). Votre date n’apparaît jamais sur votre profil public.',
+          passwordLabel: 'Mot de passe',
+          passwordPlaceholder: 'Min. 6 caractères',
+          confirmPasswordLabel: 'Confirmer le mot de passe',
+          confirmPasswordPlaceholder: 'Répétez le mot de passe',
+          legalAgreePrefix: 'J’ai lu et j’accepte les',
+          legalAgreeMiddle: 'et la',
+          termsLink: 'Conditions d’Utilisation',
+          privacyLink: 'Politique de Confidentialité',
+          rulesLink: 'Règles de la Communauté',
+          createAccountSubmit: 'Créer mon compte',
+          localAuthNote: 'Mode local actif dans le navigateur : vos données restent enregistrées uniquement sur cet appareil jusqu’à la connexion d’un backend externe (comme Supabase).',
+          localStorageBanner: '<strong>Stockage local actif :</strong> votre profil, publications, vidéos, MyDay, favoris et messages restent enregistrés dans ce navigateur jusqu’à la connexion d’un backend externe (comme Supabase).',
+          clearLocalDataBtn: 'Effacer les données locales',
+          footerCopyright: '© MuralHub · Conforme à LGPD, Marco Civil, ECA et CDC.',
+          cookiePrefix: 'Nous utilisons des cookies et un stockage local essentiels pour sécuriser votre session, mémoriser vos préférences et respecter Marco Civil et la LGPD. Consultez notre',
+          acceptCookiesBtn: 'Accepter les cookies',
+          navFeed: 'Mur',
+          navExplore: 'Explorer',
+          navCreate: 'Créer',
+          navNotifications: 'Notifications',
+          navMessages: 'Messages',
+          navProfile: 'Profil',
+          navSettings: 'Paramètres',
+          navAdmin: 'Panneau Admin',
+          mobilePostBtn: '+ Publier',
+          logoutBtn: 'Déconnexion',
+          deleteBtn: 'Supprimer',
+          likeBtn: 'J’aime',
+          emptyFeedTitle: 'Votre Mur est encore vide',
+          emptyFeedDesc: 'Créez la première publication dans l’onglet <strong>Créer</strong> pour commencer.',
+          exploreTitle: 'Membres sur MuralHub',
+          exploreEmpty: 'Aucun autre utilisateur inscrit dans ce navigateur pour l’instant.',
+          createTitle: 'Nouvelle publication',
+          captionLabel: 'Texte de la publication',
+          captionPlaceholder: 'Partagez quelque chose de sympa avec la communauté...',
+          imageOptionalLabel: 'Image (facultative)',
+          publishBtn: 'Publier sur le Mur',
+          notificationsTitle: 'Notifications',
+          notificationsEmpty: 'Aucune notification pour le moment.',
+          messagesTitle: 'Messages',
+          messagesNoContacts: 'Créez un autre compte pour tester les messages directs.',
+          messagesEmpty: 'Aucun message pour l’instant.',
+          messagePlaceholder: 'Écrivez un message...',
+          sendBtn: 'Envoyer',
+          postsCountSuffix: 'publication(s)',
+          editProfileBtn: 'Modifier profil / Photo',
+          settingsTitle: 'Paramètres',
+          activeAccountLabel: 'Compte actif :',
+          emailInfoLabel: 'E-mail :',
+          settingsPersistNote: 'Votre profil reste enregistré sur la plateforme même lorsque vous vous déconnectez. Pour une production multi-utilisateurs réelle, connectez ce front-end à Supabase ou un autre backend.',
+          privacyTermsTitle: 'Confidentialité et Conditions',
+          privacyTermsDesc: 'Consultez nos documents légaux ou exercez votre droit de suppression en vertu de la LGPD.',
+          lgpdDeleteBtn: 'Supprimer mon compte et effacer mes données',
+          resetAllLocalBtn: 'Effacer toutes les données locales',
+          adminTitle: 'Panneau Admin · Annonce Globale',
+          adminPlaceholder: 'Message qui apparaîtra pour tous dans Mural Group / GLOBAL...',
+          adminSendBtn: 'Envoyer l’annonce globale',
+          langChangedToast: 'Langue modifiée sur'
+        },
+        'ko-KR': {
+          htmlLang: 'ko',
+          tagline: '안전한 소셜 네트워크 · LGPD 및 마르코 시빌 준수',
+          communitySub: '커뮤니티 담벼락',
+          savedAccountsLabel: '이 기기에 저장된 계정:',
+          tabLogin: '로그인',
+          tabRegister: '계정 만들기',
+          loginUsernameLabel: '사용자 이름 (@)',
+          loginEmailLabel: '계정 이메일',
+          loginPasswordLabel: '비밀번호',
+          loginPasswordPlaceholder: '비밀번호 입력',
+          loginSubmit: 'MuralHub 로그인',
+          avatarOptionalTitle: '프로필 사진 (선택)',
+          avatarOptionalDesc: '사진이 없으면 표시 이름의 첫 글자를 사용합니다.',
+          choosePhoto: '사진 선택',
+          recrop: '다시 자르기',
+          displayNameLabel: '표시 이름',
+          displayNamePlaceholder: '다른 사람에게 보일 이름',
+          displayNameHint: '필수입니다. 다른 사용자와 중복 가능하지만 부적절한 용어는 차단됩니다.',
+          usernameLabel: '사용자 이름 (@)',
+          usernameHint: '계정당 고유값 (영문, 숫자, 마침표, 밑줄).',
+          emailLabel: '이메일',
+          birthDateLabel: '생년월일',
+          ageHint: '최소 연령: 13세 (ECA 및 LGPD). 생년월일은 공개 프로필에 표시되지 않습니다.',
+          passwordLabel: '비밀번호',
+          passwordPlaceholder: '최소 6자 이상',
+          confirmPasswordLabel: '비밀번호 확인',
+          confirmPasswordPlaceholder: '비밀번호 다시 입력',
+          legalAgreePrefix: '',
+          legalAgreeMiddle: '및',
+          termsLink: '이용약관',
+          privacyLink: '개인정보처리방침',
+          rulesLink: '커뮤니티 규칙',
+          createAccountSubmit: '내 계정 만들기',
+          localAuthNote: '브라우저 로컬 모드 활성: Supabase 등 외부 백엔드를 연결하기 전까지 데이터는 이 기기에만 저장됩니다.',
+          localStorageBanner: '<strong>로컬 저장소 활성:</strong> Supabase 등 외부 백엔드를 연결하기 전까지 프로필, 게시물, 동영상, MyDay, 즐겨찾기, 메시지가 이 브라우저에 저장됩니다.',
+          clearLocalDataBtn: '로컬 데이터 지우기',
+          footerCopyright: '© MuralHub · LGPD, Marco Civil, ECA, CDC 준수.',
+          cookiePrefix: '세션 보안 유지, 환경설정 기억, Marco Civil 및 LGPD 준수를 위해 필수 쿠키와 로컬 스토리지를 사용합니다. 자세한 내용은',
+          acceptCookiesBtn: '쿠키 수락',
+          navFeed: '담벼락',
+          navExplore: '탐색',
+          navCreate: '만들기',
+          navNotifications: '알림',
+          navMessages: '메시지',
+          navProfile: '프로필',
+          navSettings: '설정',
+          navAdmin: '관리자 패널',
+          mobilePostBtn: '+ 게시',
+          logoutBtn: '로그아웃',
+          deleteBtn: '삭제',
+          likeBtn: '좋아요',
+          emptyFeedTitle: '담벼락이 아직 비어 있습니다',
+          emptyFeedDesc: '<strong>만들기</strong> 탭에서 첫 게시물을 작성해 보세요.',
+          exploreTitle: 'MuralHub 멤버',
+          exploreEmpty: '이 브라우저에 등록된 다른 사용자가 아직 없습니다.',
+          createTitle: '새 게시물',
+          captionLabel: '게시물 내용',
+          captionPlaceholder: '커뮤니티와 멋진 소식을 공유해 보세요...',
+          imageOptionalLabel: '이미지 (선택)',
+          publishBtn: '담벼락에 게시',
+          notificationsTitle: '알림',
+          notificationsEmpty: '아직 알림이 없습니다.',
+          messagesTitle: '메시지',
+          messagesNoContacts: '다이렉트 메시지를 테스트하려면 다른 계정을 만드세요.',
+          messagesEmpty: '아직 메시지가 없습니다.',
+          messagePlaceholder: '메시지 입력...',
+          sendBtn: '전송',
+          postsCountSuffix: '개 게시물',
+          editProfileBtn: '프로필 / 사진 편집',
+          settingsTitle: '설정',
+          activeAccountLabel: '활성 계정:',
+          emailInfoLabel: '이메일:',
+          settingsPersistNote: '로그아웃해도 프로필은 플랫폼에 저장됩니다. 실제 다중 사용자 운영을 위해서는 프런트엔드를 Supabase 또는 다른 백엔드에 연결하세요.',
+          privacyTermsTitle: '개인정보 및 약관',
+          privacyTermsDesc: '법적 문서를 확인하거나 LGPD에 따른 데이터 삭제 권리를 행사할 수 있습니다.',
+          lgpdDeleteBtn: '내 계정 및 데이터 삭제',
+          resetAllLocalBtn: '모든 로컬 데이터 지우기',
+          adminTitle: '관리자 패널 · 전체 공지',
+          adminPlaceholder: 'Mural Group / GLOBAL에서 모두에게 표시될 메시지...',
+          adminSendBtn: '전체 공지 보내기',
+          langChangedToast: '언어가 변경되었습니다:'
+        }
+      };
+
+      function getCurrentLang() {
+        const code = store?.preferences?.language;
+        return SUPPORTED_LANGUAGES.includes(code) ? code : 'pt-BR';
+      }
+
+      function t(key) {
+        const lang = getCurrentLang();
+        return TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS['pt-BR'][key] ?? '';
+      }
+
+      function applyLanguage(lang) {
+        const resolved = SUPPORTED_LANGUAGES.includes(lang) ? lang : 'pt-BR';
+        store.preferences.language = resolved;
+        document.documentElement.lang = TRANSLATIONS[resolved]?.htmlLang || resolved;
+
+        const sel = document.getElementById('auth-lang-select');
+        if (sel && sel.value !== resolved) {
+          sel.value = resolved;
+        }
+
+        const setText = (id, value) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = value;
+        };
+        const setHtml = (id, value) => {
+          const el = document.getElementById(id);
+          if (el) el.innerHTML = value;
+        };
+        const setPlaceholder = (id, value) => {
+          const el = document.getElementById(id);
+          if (el) el.placeholder = value;
+        };
+
+        // Tela de acesso e cadastro
+        const authTagline = document.querySelector('#auth-screen p.text-\\[11px\\].text-slate-500');
+        if (authTagline) authTagline.textContent = t('tagline');
+
+        const savedAccLabel = document.querySelector('#device-accounts-box p');
+        if (savedAccLabel) savedAccLabel.textContent = t('savedAccountsLabel');
+
+        setText('tab-login', t('tabLogin'));
+        setText('tab-register', t('tabRegister'));
+
+        const loginLabels = document.querySelectorAll('#login-form label');
+        if (loginLabels[0]) loginLabels[0].textContent = t('loginUsernameLabel');
+        if (loginLabels[1]) loginLabels[1].textContent = t('loginEmailLabel');
+        if (loginLabels[2]) loginLabels[2].textContent = t('loginPasswordLabel');
+        setPlaceholder('login-password', t('loginPasswordPlaceholder'));
+        const loginSubmit = document.querySelector('#login-form button[type="submit"]');
+        if (loginSubmit) loginSubmit.textContent = t('loginSubmit');
+
+        const avatarBoxPs = document.querySelectorAll('#register-form .bg-brand-50\\/60 p');
+        if (avatarBoxPs[0]) avatarBoxPs[0].textContent = t('avatarOptionalTitle');
+        if (avatarBoxPs[1]) avatarBoxPs[1].textContent = t('avatarOptionalDesc');
+        const regPhotoLabel = document.querySelector('label[for="reg-avatar-file"]');
+        if (regPhotoLabel) regPhotoLabel.textContent = t('choosePhoto');
+        setText('reg-crop-btn', t('recrop'));
+
+        setHtml('reg-displayname-feedback', t('displayNameHint'));
+        setPlaceholder('reg-displayname', t('displayNamePlaceholder'));
+        setHtml('reg-username-feedback', t('usernameHint'));
+        setHtml('reg-age-feedback', t('ageHint'));
+        setPlaceholder('reg-password', t('passwordPlaceholder'));
+        setPlaceholder('reg-password-confirm', t('confirmPasswordPlaceholder'));
+
+        const regLabels = document.querySelectorAll('#register-form > div > label, #register-form > div > div > label');
+        regLabels.forEach((lbl) => {
+          const forAttr = lbl.getAttribute('for');
+          if (forAttr === 'reg-displayname') {
+            lbl.innerHTML = `${escapeHTML(t('displayNameLabel'))} <span class="text-rose-500">*</span>`;
+          } else if (forAttr === 'reg-username') {
+            lbl.innerHTML = `${escapeHTML(t('usernameLabel'))} <span class="text-rose-500">*</span>`;
+          } else if (forAttr === 'reg-email') {
+            lbl.innerHTML = `${escapeHTML(t('emailLabel'))} <span class="text-rose-500">*</span>`;
+          } else if (forAttr === 'reg-birthdate') {
+            lbl.innerHTML = `${escapeHTML(t('birthDateLabel'))} <span class="text-rose-500">*</span>`;
+          } else if (forAttr === 'reg-password') {
+            lbl.innerHTML = `${escapeHTML(t('passwordLabel'))} <span class="text-rose-500">*</span>`;
+          } else if (forAttr === 'reg-password-confirm') {
+            lbl.innerHTML = `${escapeHTML(t('confirmPasswordLabel'))} <span class="text-rose-500">*</span>`;
+          }
+        });
+
+        const agreeSpan = document.querySelector('#register-form label[for] + span, #register-form input#reg-accept-legal + span');
+        if (agreeSpan) {
+          agreeSpan.innerHTML = `
+            ${escapeHTML(t('legalAgreePrefix'))}
+            <button type="button" data-legal-doc="terms" class="js-open-legal mh-btn font-bold text-amber-700 dark:text-brand-400 underline">${escapeHTML(t('termsLink'))}</button>
+            ${escapeHTML(t('legalAgreeMiddle'))}
+            <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn font-bold text-amber-700 dark:text-brand-400 underline">${escapeHTML(t('privacyLink'))}</button>.
+          `;
+        }
+
+        const regSubmit = document.querySelector('#register-form button[type="submit"]');
+        if (regSubmit) regSubmit.textContent = t('createAccountSubmit');
+
+        const authLocalNote = document.querySelector('#auth-screen > div > p.mt-4');
+        if (authLocalNote) authLocalNote.textContent = t('localAuthNote');
+
+        // Banner local e rodapés
+        const localBannerText = document.querySelector('#app-shell main > div.max-w-4xl > div > span');
+        if (localBannerText) localBannerText.innerHTML = t('localStorageBanner');
+        setText('banner-reset-local-btn', t('clearLocalDataBtn'));
+
+        const mobilePostBtn = document.getElementById('mobile-btn-new-post');
+        if (mobilePostBtn) mobilePostBtn.textContent = t('mobilePostBtn');
+
+        const subSpan = document.querySelector('aside span.text-\\[10px\\]');
+        if (subSpan) subSpan.textContent = t('communitySub');
+
+        document.querySelectorAll('footer').forEach((ftr) => {
+          const copySpan = ftr.querySelector('span');
+          if (copySpan) copySpan.textContent = t('footerCopyright');
+          const btns = ftr.querySelectorAll('.js-open-legal');
+          if (btns[0]) btns[0].textContent = t('termsLink');
+          if (btns[1]) btns[1].textContent = t('privacyLink');
+          if (btns[2]) btns[2].textContent = t('rulesLink');
+        });
+
+        // Banner de cookies
+        setHtml('cookie-banner-text', `
+          ${escapeHTML(t('cookiePrefix'))}
+          <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn font-bold text-amber-700 dark:text-brand-400 underline">${escapeHTML(t('privacyLink'))}</button>.
+        `);
+        setText('btn-accept-cookies', t('acceptCookiesBtn'));
+
+        // Rebind legal buttons dynamically injected
+        document.querySelectorAll('.js-open-legal').forEach((btn) => {
+          btn.onclick = () => openLegalDocModal(btn.getAttribute('data-legal-doc'));
+        });
+
+        saveStore();
+
+        if (getCurrentUser()) {
+          renderSidebarAndNav();
+          renderCurrentView();
+        }
+      }
+
+      const LEGAL_DOCS = {
+        terms: {
+          title: 'Termos de Uso — MuralHub',
+          updatedAt: 'Atualizado conforme Marco Civil da Internet (Lei 12.965/2014), LGPD, ECA e CDC',
+          body: `
+            <p><strong>1. Quem pode usar:</strong> O MuralHub é destinado a pessoas com idade mínima de <strong>13 anos</strong> (em respeito ao ECA e à LGPD). Ao criar conta, você confirma que as informações fornecidas são verdadeiras.</p>
+            <p><strong>2. Conduta e conteúdos proibidos:</strong> É estritamente proibido publicar crimes, discurso de ódio, ameaças, assédio, pornografia ou conteúdo sexual explícito, exploração infantil, spam, golpes ou violação de direitos autorais.</p>
+            <p><strong>3. Moderação e medidas:</strong> Conteúdos ou contas que violarem estas regras ou a lei podem ser ocultados, removidos ou suspensos/banidos, com preservação de registros exigida por lei quando aplicável.</p>
+            <p><strong>4. Suporte e denúncias:</strong> Em caso de dúvidas, denúncias ou solicitações (inclusive sob o Código de Defesa do Consumidor), entre em contato pelo e-mail oficial: <strong>${OFFICIAL_ADMIN_EMAIL}</strong>.</p>
+          `
+        },
+        privacy: {
+          title: 'Política de Privacidade — MuralHub',
+          updatedAt: 'Em conformidade com a LGPD (Lei 13.709/2018) e o Marco Civil da Internet',
+          body: `
+            <p><strong>1. Dados que tratamos:</strong> Coletamos nome de exibição, nome de usuário (@), e-mail, data de nascimento (para verificação de idade mínima, sem exibição pública da data exata), foto/mídias enviadas, mensagens e interações na plataforma.</p>
+            <p><strong>2. Registro de aceite e logs de acesso:</strong> Guardamos o registro de data/hora do aceite legal e os registros de acesso (identificador de conexão, data e hora de login) por no mínimo <strong>6 meses</strong>, conforme o Marco Civil da Internet.</p>
+            <p><strong>3. Direitos do titular (LGPD):</strong> Você pode acessar, corrigir seus dados de perfil e solicitar a exclusão da sua conta e dos seus dados diretamente em <strong>Configurações &gt; Privacidade e Termos</strong> ou pelo e-mail <strong>${OFFICIAL_ADMIN_EMAIL}</strong>.</p>
+            <p><strong>4. Cookies e armazenamento local:</strong> Utilizamos cookies e armazenamento local essenciais para manter sua sessão, idioma, tema e preferências funcionando com segurança.</p>
+          `
+        },
+        rules: {
+          title: 'Regras da Comunidade — MuralHub',
+          updatedAt: 'Convivência segura e responsável',
+          body: `
+            <p><strong>• Respeito em primeiro lugar:</strong> Trate os outros membros com respeito. Assédio, perseguição, discriminação ou ódio não são tolerados.</p>
+            <p><strong>• Nomes e perfis adequados:</strong> Nomes de usuário (@) e nomes de exibição não podem conter palavrões, termos sexuais explícitos, conteúdo adulto ou nomes que induzam ao erro.</p>
+            <p><strong>• Sem spam ou abuso:</strong> Evite envios repetitivos, automações maliciosas ou tentativas de burlar a segurança da plataforma.</p>
+          `
+        }
+      };
+
+      const BLOCKED_BAD_WORDS = [
+        'porra', 'caralho', 'buceta', 'boceta', 'piroca', 'pica', 'rola', 'cacete', 'cuzao', 'cuzão',
+        'fdp', 'filho da puta', 'puta', 'puto', 'vagabunda', 'vagabundo', 'viado', 'veado', 'arrombado',
+        'desgraca', 'desgraça', 'merda', 'bosta', 'porn', 'porno', 'pornografia', 'sexo', 'sexxo',
+        'xvideos', 'xnxx', 'onlyfans', 'camgirl', 'hentai', 'nude', 'nudes', 'pelada', 'pelado',
+        'boquete', 'punheta', 'siririca', 'gozar', 'tesao', 'tesão', 'fuck', 'shit', 'bitch', 'dick', 'cock', 'pussy',
+        'bct', 'ppk', 'xota', 'xoxota', 'grelo', 'clitoris', 'clitóris', 'vagina', 'penis', 'pênis',
+        'anal', 'oral', 'esporra', 'esperma', 'semen', 'sêmen', 'prostituta', 'prostituto', 'acompanhante',
+        'putaria', 'safada', 'safado', 'tarada', 'tarado', 'ninfeta', 'lolita', 'incesto', 'estupro',
+        'pedofilia', 'pedofilo', 'pedófilo', 'zoofilia', 'gore', 'splatter', 'suicidio', 'suicídio',
+        'matar', 'assassino', 'terrorista', 'nazista', 'nazi', 'racista', 'racismo', 'homofobico', 'homofóbico',
+        'escrot', 'imbecil', 'idiota', 'otario', 'otário', 'corno', 'chifrudo', 'piranha', 'quenga', 'rapariga',
+        'bicha', 'sapatão', 'sapatao', 'traveco', 'shemale', 'milf', 'bdsm', 'fetish', 'fetishe', 'erotico', 'erótico',
+        'sexshop', 'sexcam', 'webcamshow', 'pornhub', 'redtube', 'brazzers', 'chaturbate', 'stripchat'
+      ];
+
+      function normalizeModerationText(input) {
+        const map = {
+          '0': 'o', '1': 'i', '!': 'i', '3': 'e', '4': 'a', '@': 'a',
+          '$': 's', '5': 's', '7': 't', '+': 't', '9': 'g'
+        };
+        const noDiacritics = String(input || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+
+        let leet = '';
+        for (let i = 0; i < noDiacritics.length; i++) {
+          const ch = noDiacritics[i];
+          leet += map[ch] || ch;
+        }
+        const collapsed = leet.replace(/(.)\1+/g, '$1');
+        const compact = collapsed.replace(/[^a-z0-9]/g, '');
+        return { spaced: collapsed, compact };
+      }
+
+      function containsBlockedTerm(raw) {
+        const { spaced, compact } = normalizeModerationText(raw);
+        for (let i = 0; i < BLOCKED_BAD_WORDS.length; i++) {
+          const term = BLOCKED_BAD_WORDS[i];
+          const normTerm = normalizeModerationText(term);
+          const cleanTerm = normTerm.compact;
+          if (!cleanTerm) continue;
+          if (compact.includes(cleanTerm) || spaced.includes(normTerm.spaced)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function validateUsername(rawUsername) {
+        const clean = String(rawUsername || '').trim().replace(/^@+/, '');
+        if (!clean) {
+          return { ok: false, clean: '', msg: 'Informe um nome de usuário (@).' };
+        }
+        if (clean.length < 3 || clean.length > 24) {
+          return { ok: false, clean, msg: 'O nome de usuário deve ter entre 3 e 24 caracteres.' };
+        }
+        if (/[A-Z]/.test(clean)) {
+          return { ok: false, clean, msg: 'Letras maiúsculas não são permitidas no nome de usuário (@). Use apenas letras minúsculas.' };
+        }
+        if (!/^[a-z0-9._]+$/.test(clean)) {
+          return { ok: false, clean, msg: 'Use apenas letras minúsculas, números, ponto (.) ou sublinhado (_).' };
+        }
+        if (containsBlockedTerm(clean)) {
+          return { ok: false, clean, msg: 'Nome de usuário bloqueado por conter termo inadequado, adulto ou ofensivo.' };
+        }
+        return { ok: true, clean, msg: 'Nome de usuário válido.' };
+      }
+
+      function validateDisplayName(rawDisplay) {
+        const clean = String(rawDisplay || '').trim().replace(/\s+/g, ' ');
+        if (!clean) {
+          return { ok: false, clean: '', msg: 'O nome de exibição é obrigatório.' };
+        }
+        if (clean.length < 2 || clean.length > 40) {
+          return { ok: false, clean, msg: 'O nome de exibição deve ter entre 2 e 40 caracteres.' };
+        }
+        if (containsBlockedTerm(clean)) {
+          return { ok: false, clean, msg: 'Nome de exibição bloqueado por conter termo inadequado, adulto ou ofensivo.' };
+        }
+        return { ok: true, clean, msg: 'Nome de exibição válido.' };
+      }
+
+      function calculateAge(birthDateStr) {
+        if (!birthDateStr) return -1;
+        const parts = String(birthDateStr).split('-');
+        if (parts.length !== 3) return -1;
+        const year = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const day = parseInt(parts[2], 10);
+        const dob = new Date(year, month, day);
+        if (Number.isNaN(dob.getTime())) return -1;
+
+        const now = new Date();
+        let age = now.getFullYear() - dob.getFullYear();
+        const monthDiff = now.getMonth() - dob.getMonth();
+        if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) {
+          age--;
+        }
+        return age;
+      }
+
+      function escapeHTML(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function generateId(prefix = 'id') {
+        const rand = Math.random().toString(36).slice(2, 9);
+        return `${prefix}_${Date.now().toString(36)}_${rand}`;
+      }
+
+      function buildInitialAvatarDataUrl(displayName, username) {
+        const labelSource = String(displayName || username || 'M').trim();
+        const initial = (labelSource.charAt(0) || 'M').toUpperCase();
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 160;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+
+        const grad = ctx.createLinearGradient(0, 0, 160, 160);
+        grad.addColorStop(0, '#fbbf24');
+        grad.addColorStop(1, '#d97706');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 160, 160);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '800 72px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(initial, 80, 84);
+        return canvas.toDataURL('image/png');
+      }
+
+      function buildGoldenRibbonLogoDataUrl() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 160;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+
+        // Fundo creme claro combinando com a identidade da fita dourada
+        ctx.fillStyle = '#fbf4c8';
+        ctx.fillRect(0, 0, 160, 160);
+
+        const drawRibbonBody = () => {
+          ctx.beginPath();
+          ctx.moveTo(28, 120);
+          ctx.lineTo(28, 52);
+          ctx.quadraticCurveTo(28, 30, 48, 30);
+          ctx.bezierCurveTo(66, 30, 74, 52, 80, 74);
+          ctx.bezierCurveTo(86, 52, 94, 30, 112, 30);
+          ctx.quadraticCurveTo(132, 30, 132, 52);
+          ctx.lineTo(132, 120);
+          ctx.quadraticCurveTo(116, 112, 108, 106);
+          ctx.lineTo(108, 66);
+          ctx.lineTo(84, 104);
+          ctx.quadraticCurveTo(80, 109, 76, 104);
+          ctx.lineTo(52, 66);
+          ctx.lineTo(52, 106);
+          ctx.quadraticCurveTo(44, 112, 28, 120);
+          ctx.closePath();
+        };
+
+        // Camada base dourada
+        const baseGrad = ctx.createLinearGradient(28, 30, 132, 120);
+        baseGrad.addColorStop(0, '#ffcf14');
+        baseGrad.addColorStop(0.5, '#ffb300');
+        baseGrad.addColorStop(1, '#e88d00');
+        drawRibbonBody();
+        ctx.fillStyle = baseGrad;
+        ctx.fill();
+
+        // Fita frontal que cruza o centro formando o "M"
+        const crossGrad = ctx.createLinearGradient(34, 42, 124, 98);
+        crossGrad.addColorStop(0, '#ffe033');
+        crossGrad.addColorStop(0.45, '#ffbe0b');
+        crossGrad.addColorStop(1, '#f39800');
+        ctx.beginPath();
+        ctx.moveTo(32, 58);
+        ctx.bezierCurveTo(52, 58, 66, 86, 80, 104);
+        ctx.bezierCurveTo(96, 84, 112, 54, 128, 46);
+        ctx.lineTo(128, 68);
+        ctx.bezierCurveTo(110, 76, 95, 98, 80, 106);
+        ctx.bezierCurveTo(64, 94, 50, 74, 32, 74);
+        ctx.closePath();
+        ctx.fillStyle = crossGrad;
+        ctx.fill();
+
+        // Sombra suave de dobra para dar volume 3D de fita
+        ctx.save();
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = '#9a4e00';
+        ctx.beginPath();
+        ctx.moveTo(52, 66);
+        ctx.lineTo(74, 96);
+        ctx.lineTo(52, 82);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(108, 66);
+        ctx.lineTo(86, 96);
+        ctx.lineTo(108, 82);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        return canvas.toDataURL('image/png');
+      }
+
+      let cachedLogoDataUrl = '';
+
+      function createLogoSvgHtml() {
+        if (!cachedLogoDataUrl) {
+          cachedLogoDataUrl = buildGoldenRibbonLogoDataUrl();
+        }
+        return `
+          <div class="w-9 h-9 rounded-2xl overflow-hidden bg-[#fbf4c8] border border-brand-300/80 flex items-center justify-center shadow-xs shrink-0">
+            <img
+              src="${escapeHTML(cachedLogoDataUrl)}"
+              alt="Logotipo MuralHub"
+              onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');"
+              class="w-full h-full object-cover"
+            />
+            <span class="hidden font-display font-black text-base text-amber-600">M</span>
+          </div>
+        `;
+      }
+
+      function mountLogos() {
+        const svgHtml = createLogoSvgHtml();
+        ['auth-logo-slot', 'sidebar-logo-slot', 'mobile-logo-slot'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.innerHTML = svgHtml;
+        });
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+        const palette = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          warning: 'bg-amber-600 text-white',
+          info: 'bg-slate-900 text-white dark:bg-brand-400 dark:text-slate-950'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto rounded-2xl px-4 py-2.5 text-xs font-bold shadow-lg mh-fade-in ${palette[type] || palette.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transition = 'opacity 200ms ease';
+          setTimeout(() => toast.remove(), 220);
+        }, 3200);
+      }
+
+      function openModal(innerHtml, maxWidthClass = 'max-w-lg') {
+        const modal = document.getElementById('mh-modal');
+        const panel = document.getElementById('mh-modal-panel');
+        if (!modal || !panel) return;
+        panel.className = `w-full ${maxWidthClass} bg-white dark:bg-darkbg-surface border border-brand-200 dark:border-darkbg-border rounded-3xl p-4 sm:p-6 shadow-2xl mh-fade-in my-auto`;
+        panel.innerHTML = innerHtml;
+        modal.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        const modal = document.getElementById('mh-modal');
+        const panel = document.getElementById('mh-modal-panel');
+        if (modal) modal.classList.add('hidden');
+        if (panel) panel.innerHTML = '';
+      }
+
+      function getDefaultStore() {
+        return {
+          users: [],
+          currentUserId: null,
+          posts: [],
+          mydays: [],
+          notifications: [],
+          reports: [],
+          globalAnnouncements: [
+            {
+              id: 'glob_welcome_1',
+              text: 'Bem-vindo ao MuralHub! Publique novidades, interaja com a comunidade e siga nossas regras de convivência.',
+              createdAt: Date.now()
+            }
+          ],
+          favoritesByUser: {},
+          messagesByChat: {},
+          accessLogs: [],
+          rateLimits: {
+            loginAttempts: {},
+            postTimestamps: {}
+          },
+          preferences: {
+            theme: 'light',
+            language: 'pt-BR',
+            cookieConsentAcceptedAt: null
+          }
+        };
+      }
+
+      function readSavedAccountsBackup() {
+        try {
+          const raw = localStorage.getItem(ACCOUNTS_BACKUP_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (err) {
+          return [];
+        }
+      }
+
+      function writeSavedAccountsBackup(usersList) {
+        try {
+          const safeList = Array.isArray(usersList) ? usersList : [];
+          localStorage.setItem(ACCOUNTS_BACKUP_KEY, JSON.stringify(safeList));
+        } catch (err) {
+          // Ignora falha de backup secundário se armazenamento estiver cheio
+        }
+      }
+
+      function mergeUsersLists(primaryUsers, backupUsers) {
+        const merged = [];
+        const byLowerUsername = new Map();
+
+        const addUser = (u) => {
+          if (!u || typeof u !== 'object') return;
+          const cleanUname = String(u.username || '').trim().replace(/^@+/, '');
+          const lower = String(u.usernameLower || cleanUname).trim().toLowerCase();
+          if (!lower) return;
+
+          const normalized = {
+            ...u,
+            username: cleanUname || lower,
+            usernameLower: lower,
+            email: String(u.email || '').trim().toLowerCase()
+          };
+
+          if (!byLowerUsername.has(lower)) {
+            byLowerUsername.set(lower, normalized);
+            merged.push(normalized);
+          } else {
+            const existing = byLowerUsername.get(lower);
+            const updated = {
+              ...existing,
+              ...normalized,
+              passwordHash: normalized.passwordHash || existing.passwordHash || '',
+              email: normalized.email || existing.email || '',
+              avatarUrl: normalized.avatarUrl || existing.avatarUrl || ''
+            };
+            const idx = merged.findIndex((item) => item.usernameLower === lower);
+            if (idx !== -1) merged[idx] = updated;
+            byLowerUsername.set(lower, updated);
+          }
+        };
+
+        (Array.isArray(primaryUsers) ? primaryUsers : []).forEach(addUser);
+        (Array.isArray(backupUsers) ? backupUsers : []).forEach(addUser);
+        return merged;
+      }
+
+      function loadStore() {
+        const fallback = getDefaultStore();
+        const backupUsers = readSavedAccountsBackup();
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            return {
+              ...fallback,
+              users: backupUsers
+            };
+          }
+          const parsed = JSON.parse(raw);
+          const mergedUsers = mergeUsersLists(parsed.users, backupUsers);
+          return {
+            ...fallback,
+            ...parsed,
+            users: mergedUsers,
+            posts: Array.isArray(parsed.posts) ? parsed.posts : [],
+            mydays: Array.isArray(parsed.mydays) ? parsed.mydays : [],
+            notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+            reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+            globalAnnouncements: Array.isArray(parsed.globalAnnouncements) && parsed.globalAnnouncements.length
+              ? parsed.globalAnnouncements
+              : fallback.globalAnnouncements,
+            favoritesByUser: parsed.favoritesByUser && typeof parsed.favoritesByUser === 'object' ? parsed.favoritesByUser : {},
+            messagesByChat: parsed.messagesByChat && typeof parsed.messagesByChat === 'object' ? parsed.messagesByChat : {},
+            accessLogs: Array.isArray(parsed.accessLogs) ? parsed.accessLogs : [],
+            rateLimits: {
+              loginAttempts: parsed.rateLimits?.loginAttempts && typeof parsed.rateLimits.loginAttempts === 'object' ? parsed.rateLimits.loginAttempts : {},
+              postTimestamps: parsed.rateLimits?.postTimestamps && typeof parsed.rateLimits.postTimestamps === 'object' ? parsed.rateLimits.postTimestamps : {}
+            },
+            preferences: {
+              ...fallback.preferences,
+              ...(parsed.preferences || {})
+            }
+          };
+        } catch (err) {
+          return {
+            ...fallback,
+            users: backupUsers
+          };
+        }
+      }
+
+      let store = loadStore();
+      const uiState = {
+        activeTab: 'feed',
+        regAvatarDataUrl: '',
+        regSourceImageUrl: '',
+        draftType: 'photo',
+        draftMediaDataUrl: '',
+        selectedChatUserId: null
+      };
+
+      function saveStore() {
+        try {
+          if (Array.isArray(store.users) && store.users.length > 0) {
+            writeSavedAccountsBackup(store.users);
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        } catch (err) {
+          showToast('Aviso: limite de armazenamento local atingido.', 'warning');
+        }
+      }
+
+      function pruneExpiredAccessLogs() {
+        const cutoff = Date.now() - SIX_MONTHS_MS;
+        const before = store.accessLogs.length;
+        store.accessLogs = store.accessLogs.filter((entry) => (entry.timestamp || 0) >= cutoff);
+        if (store.accessLogs.length !== before) {
+          saveStore();
+        }
+      }
+
+      function getActiveGlobalAnnouncements() {
+        const cutoff = Date.now() - GLOBAL_NOTICE_TTL_MS;
+        const list = Array.isArray(store.globalAnnouncements) ? store.globalAnnouncements : [];
+        const active = list.filter((item) => {
+          if (!item) return false;
+          if (item.id === 'glob_welcome_1') return true;
+          return (item.createdAt || 0) >= cutoff;
+        });
+        if (active.length !== list.length) {
+          store.globalAnnouncements = active;
+          saveStore();
+        }
+        return active;
+      }
+
+      function getClientConnectionLabel() {
+        return 'local-session-ip-via-backend';
+      }
+
+      function recordAccessLog(user, eventType = 'login') {
+        if (!user) return;
+        pruneExpiredAccessLogs();
+        const now = Date.now();
+        store.accessLogs.unshift({
+          id: generateId('log'),
+          userId: user.id,
+          username: user.username,
+          eventType,
+          ipAddress: getClientConnectionLabel(),
+          timestamp: now,
+          isoDate: new Date(now).toISOString(),
+          retainUntilIso: new Date(now + SIX_MONTHS_MS).toISOString()
+        });
+        if (store.accessLogs.length > 500) {
+          store.accessLogs = store.accessLogs.slice(0, 500);
+        }
+        saveStore();
+      }
+
+      function checkLoginRateLimit(key) {
+        const bucketKey = String(key || 'anon').toLowerCase();
+        const now = Date.now();
+        const windowMs = 60 * 1000;
+        const maxAttempts = 5;
+        const existing = store.rateLimits.loginAttempts[bucketKey] || { timestamps: [], blockedUntil: 0 };
+
+        if (existing.blockedUntil && existing.blockedUntil > now) {
+          const secs = Math.ceil((existing.blockedUntil - now) / 1000);
+          return { allowed: false, message: `Muitas tentativas de login. Aguarde ${secs}s para tentar novamente.` };
+        }
+
+        const recent = (existing.timestamps || []).filter((ts) => now - ts < windowMs);
+        recent.push(now);
+
+        if (recent.length > maxAttempts) {
+          existing.timestamps = recent;
+          existing.blockedUntil = now + 30 * 1000;
+          store.rateLimits.loginAttempts[bucketKey] = existing;
+          saveStore();
+          return { allowed: false, message: 'Limite de tentativas de login atingido. Aguarde 30 segundos.' };
+        }
+
+        existing.timestamps = recent;
+        existing.blockedUntil = 0;
+        store.rateLimits.loginAttempts[bucketKey] = existing;
+        saveStore();
+        return { allowed: true };
+      }
+
+      function checkPostRateLimit(userId) {
+        const now = Date.now();
+        const windowMs = 60 * 1000;
+        const maxPostsPerMinute = 6;
+        const recent = (store.rateLimits.postTimestamps[userId] || []).filter((ts) => now - ts < windowMs);
+        if (recent.length >= maxPostsPerMinute) {
+          return { allowed: false, message: 'Você atingiu o limite de postagens por minuto. Aguarde um instante para publicar novamente.' };
+        }
+        recent.push(now);
+        store.rateLimits.postTimestamps[userId] = recent;
+        saveStore();
+        return { allowed: true };
+      }
+
+      function openLegalDocModal(docKey) {
+        const doc = LEGAL_DOCS[docKey] || LEGAL_DOCS.terms;
+        openModal(`
+          <div class="space-y-4">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-darkbg-border pb-3">
+              <div>
+                <h3 class="font-display font-bold text-base sm:text-lg">${escapeHTML(doc.title)}</h3>
+                <p class="text-[11px] text-amber-700 dark:text-brand-400 font-semibold mt-0.5">${escapeHTML(doc.updatedAt)}</p>
+              </div>
+              <button type="button" id="close-legal-doc" class="mh-btn px-2.5 py-1 rounded-lg text-sm">✕</button>
+            </div>
+            <div class="space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed max-h-[62dvh] overflow-y-auto pr-1">
+              ${doc.body}
+            </div>
+            <div class="pt-2 border-t border-slate-200 dark:border-darkbg-border flex justify-end">
+              <button type="button" id="ok-legal-doc" class="mh-btn px-4 py-2 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-900 font-bold text-xs">Fechar</button>
+            </div>
+          </div>
+        `, 'max-w-xl');
+
+        document.getElementById('close-legal-doc').onclick = closeModal;
+        document.getElementById('ok-legal-doc').onclick = closeModal;
+      }
+
+      function renderCookieBanner() {
+        const banner = document.getElementById('cookie-consent-banner');
+        if (!banner) return;
+        const accepted = Boolean(store.preferences.cookieConsentAcceptedAt);
+        banner.classList.toggle('hidden', accepted);
+      }
+
+      function applyTheme(theme) {
+        const mode = theme === 'dark' ? 'dark' : 'light';
+        store.preferences.theme = mode;
+        document.documentElement.classList.toggle('dark', mode === 'dark');
+        saveStore();
+      }
+
+      function getCurrentUser() {
+        return store.users.find((u) => u.id === store.currentUserId) || null;
+      }
+
+      function getUserById(id) {
+        return store.users.find((u) => u.id === id) || null;
+      }
+
+      function isOfficialAdmin(user) {
+        if (!user) return false;
+        return String(user.email || '').trim().toLowerCase() === OFFICIAL_ADMIN_EMAIL;
+      }
+
+      function renderVerifiedBadgeHtml(user) {
+        if (!user || !user.verified) return '';
+        return `
+          <span title="Conta verificada no MuralHub" aria-label="Verificado" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-sky-500 text-white shrink-0 align-middle">
+            <svg viewBox="0 0 16 16" fill="none" class="w-2.5 h-2.5" aria-hidden="true">
+              <path d="M3.5 8.3L6.4 11.2L12.6 4.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        `;
+      }
+
+      function isUsernameTaken(username) {
+        const lower = String(username || '').trim().toLowerCase();
+        return store.users.some((u) => (u.usernameLower || String(u.username || '').toLowerCase()) === lower);
+      }
+
+      function isEmailTaken(email) {
+        const lower = String(email || '').trim().toLowerCase();
+        if (!lower) return false;
+        return store.users.some((u) => String(u.email || '').trim().toLowerCase() === lower);
+      }
+
+      const COMMON_EMAIL_TYPOS = {
+        'gmial.com': 'gmail.com',
+        'gamil.com': 'gmail.com',
+        'gmaill.com': 'gmail.com',
+        'gnail.com': 'gmail.com',
+        'gmail.con': 'gmail.com',
+        'hotmal.com': 'hotmail.com',
+        'hotmai.com': 'hotmail.com',
+        'hotmail.con': 'hotmail.com',
+        'outlok.com': 'outlook.com',
+        'outlook.con': 'outlook.com',
+        'yaho.com': 'yahoo.com',
+        'yahoo.con': 'yahoo.com',
+        'icloud.con': 'icloud.com'
+      };
+
+      const BLOCKED_FAKE_DOMAINS = [
+        'naoexiste.com', 'naotem.com', 'teste.com', 'test.com', 'fake.com',
+        'example.com', 'exemplo.com', 'invalid.com', 'invalido.com', 'abc.com'
+      ];
+
+      function validateEmailAddress(rawEmail) {
+        const clean = String(rawEmail || '').trim().toLowerCase();
+        if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+          return {
+            ok: false,
+            clean,
+            suggestion: null,
+            message: 'Digite um e-mail válido (ex: nome@dominio.com) para evitar erro de digitação.'
+          };
+        }
+
+        const [localPart, domain] = clean.split('@');
+        if (!localPart || localPart.length < 2 || localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) {
+          return {
+            ok: false,
+            clean,
+            suggestion: null,
+            message: 'O e-mail parece incompleto ou mal formatado. Confira antes de continuar.'
+          };
+        }
+
+        const domainParts = domain.split('.');
+        const tld = domainParts[domainParts.length - 1] || '';
+        if (domain.includes('..') || domainParts.length < 2 || tld.length < 2 || !/^[a-z]+$/.test(tld)) {
+          return {
+            ok: false,
+            clean,
+            suggestion: null,
+            message: 'O domínio do e-mail parece inválido ou inexistente. Verifique o endereço digitado.'
+          };
+        }
+
+        if (BLOCKED_FAKE_DOMAINS.includes(domain)) {
+          return {
+            ok: false,
+            clean,
+            suggestion: null,
+            message: `O domínio "${domain}" não é um provedor de e-mail real. Use seu e-mail verdadeiro.`
+          };
+        }
+
+        if (COMMON_EMAIL_TYPOS[domain]) {
+          const suggested = `${localPart}@${COMMON_EMAIL_TYPOS[domain]}`;
+          return {
+            ok: false,
+            clean,
+            suggestion: suggested,
+            message: `Parece que você digitou errado: você quis dizer ${suggested}?`
+          };
+        }
+
+        return { ok: true, clean, suggestion: null, message: 'E-mail válido.' };
+      }
+
+      function isUserOwnerOfPost(post, userId) {
+        return Boolean(post && userId && post.authorId === userId);
+      }
+
+      function simpleHash(str) {
+        let h = 2166136261;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(16);
+      }
+
+      function verifyPasswordOrEnroll(user, rawPass) {
+        const candidate = String(rawPass || '');
+        const trimmedCandidate = candidate.trim();
+        if (!candidate) {
+          return { ok: false, message: 'Digite sua senha para entrar.' };
+        }
+        const hashedCandidate = simpleHash(candidate);
+        const hashedTrimmed = simpleHash(trimmedCandidate);
+        if (user.passwordHash) {
+          if (
+            user.passwordHash === hashedCandidate ||
+            user.passwordHash === hashedTrimmed ||
+            user.passwordHash === candidate ||
+            user.passwordHash === trimmedCandidate
+          ) {
+            user.passwordHash = hashedCandidate;
+            return { ok: true };
+          }
+          return { ok: false, message: 'Senha incorreta! Tente novamente.' };
+        }
+        user.passwordHash = hashedCandidate;
+        return { ok: true };
+      }
+
+      function deleteUserAccountPermanently(userId) {
+        const target = getUserById(userId);
+        if (!target) return false;
+
+        store.posts = store.posts.filter((p) => p.authorId !== userId);
+        store.posts.forEach((p) => {
+          if (Array.isArray(p.likes)) p.likes = p.likes.filter((id) => id !== userId);
+          if (Array.isArray(p.comments)) p.comments = p.comments.filter((c) => c.authorId !== userId);
+        });
+        store.mydays = store.mydays.filter((m) => m.authorId !== userId);
+        store.notifications = store.notifications.filter((n) => n.targetUserId !== userId && n.actorId !== userId);
+        delete store.favoritesByUser[userId];
+        delete store.rateLimits.postTimestamps[userId];
+
+        Object.keys(store.messagesByChat).forEach((chatKey) => {
+          if (chatKey.split('__').includes(userId)) {
+            delete store.messagesByChat[chatKey];
+          }
+        });
+
+        store.users.forEach((u) => {
+          if (Array.isArray(u.following)) {
+            u.following = u.following.filter((id) => id !== userId);
+          }
+        });
+
+        store.users = store.users.filter((u) => u.id !== userId);
+        if (store.currentUserId === userId) {
+          store.currentUserId = null;
+        }
+        saveStore();
+        return true;
+      }
+
+      function createAndLoginUser({ username, displayName, email = '', password = '', avatarUrl = '', birthDate = '2000-01-01', legalAcceptedAt = null, provider = 'local', isAdmin = false }) {
+        const cleanPass = String(password || '').trim();
+        if (cleanPass.length < 6) {
+          showToast('A senha deve ter pelo menos 6 caracteres.', 'error');
+          return false;
+        }
+
+        const age = calculateAge(birthDate);
+        if (age < MIN_AGE_YEARS) {
+          showToast(`Para respeitar o ECA e a LGPD, a idade mínima para criar conta no MuralHub é ${MIN_AGE_YEARS} anos.`, 'error');
+          return false;
+        }
+
+        const cleanUser = String(username || '').trim();
+        const lowerUser = cleanUser.toLowerCase();
+        const normalizedEmail = String(email || '').trim().toLowerCase();
+
+        if (isUsernameTaken(cleanUser)) {
+          showToast(`Já existe uma conta com o nome de usuário @${cleanUser}. Escolha outro @.`, 'error');
+          return false;
+        }
+
+        if (normalizedEmail && isEmailTaken(normalizedEmail)) {
+          showToast(`Já existe uma conta cadastrada com o e-mail ${normalizedEmail}.`, 'error');
+          return false;
+        }
+
+        const cleanDisplay = String(displayName || '').trim() || cleanUser;
+        const finalAvatar = avatarUrl || buildInitialAvatarDataUrl(cleanDisplay, cleanUser);
+
+        const newUser = {
+          id: generateId('usr'),
+          username: cleanUser,
+          usernameLower: lowerUser,
+          displayName: cleanDisplay,
+          email: normalizedEmail,
+          passwordHash: simpleHash(cleanPass),
+          birthDate,
+          bio: '',
+          avatarUrl: finalAvatar,
+          isPrivate: false,
+          verified: false,
+          isAdmin: normalizedEmail === OFFICIAL_ADMIN_EMAIL,
+          legalAcceptedAt: legalAcceptedAt || Date.now(),
+          legalAcceptedIso: new Date(legalAcceptedAt || Date.now()).toISOString(),
+          provider,
+          following: [],
+          createdAt: Date.now()
+        };
+        newUser.isAdmin = isOfficialAdmin(newUser);
+
+        store.users.push(newUser);
+        store.currentUserId = newUser.id;
+        if (!store.favoritesByUser[newUser.id]) {
+          store.favoritesByUser[newUser.id] = [];
+        }
+        recordAccessLog(newUser, 'register_and_login');
+        saveStore();
+        enterAppShell();
+        showToast(`Conta @${cleanUser} criada e salva na plataforma!`, 'success');
+        return true;
+      }
+
+      // Editor interativo de reenquadramento (arrastar + zoom)
+      function openAvatarCropModal(sourceDataUrl, onSaveCropped) {
+        let zoom = 1;
+        let offsetX = 0;
+        let offsetY = 0;
+        let dragging = false;
+        let startX = 0;
+        let startY = 0;
+
+        openModal(`
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-display font-bold text-base">Reenquadrar foto de perfil</h3>
+              <button type="button" id="close-crop" class="mh-btn px-2 py-1 text-sm">✕</button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Arraste a imagem para ajustar a posição e use o zoom para enquadrar como preferir.</p>
+            <div class="flex justify-center">
+              <div id="crop-stage" class="relative w-60 h-60 rounded-3xl overflow-hidden bg-slate-900 border-2 border-brand-400 select-none touch-none cursor-grab active:cursor-grabbing">
+                <img id="crop-img" src="${sourceDataUrl}" alt="Ajuste de enquadramento" class="w-full h-full object-cover pointer-events-none select-none" />
+              </div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs font-semibold">
+                <span>Zoom</span>
+                <span id="crop-zoom-label">1.0x</span>
+              </div>
+              <input id="crop-zoom-range" type="range" min="1" max="2.5" step="0.05" value="1" class="w-full accent-amber-500" />
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="crop-cancel" class="mh-btn flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-darkbg-border text-xs font-bold">Cancelar</button>
+              <button type="button" id="crop-apply" class="mh-btn flex-1 py-2.5 rounded-xl bg-brand-400 text-slate-900 font-extrabold text-xs">Salvar enquadramento</button>
+            </div>
+          </div>
+        `, 'max-w-md');
+
+        const stage = document.getElementById('crop-stage');
+        const img = document.getElementById('crop-img');
+        const slider = document.getElementById('crop-zoom-range');
+        const zoomLabel = document.getElementById('crop-zoom-label');
+
+        const applyTransform = () => {
+          img.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`;
+          zoomLabel.textContent = `${zoom.toFixed(2)}x`;
+        };
+
+        const beginDrag = (clientX, clientY) => {
+          dragging = true;
+          startX = clientX - offsetX;
+          startY = clientY - offsetY;
+        };
+
+        const moveDrag = (clientX, clientY) => {
+          if (!dragging) return;
+          const maxPan = 90 * zoom;
+          offsetX = Math.max(-maxPan, Math.min(maxPan, clientX - startX));
+          offsetY = Math.max(-maxPan, Math.min(maxPan, clientY - startY));
+          applyTransform();
+        };
+
+        stage.addEventListener('mousedown', (e) => beginDrag(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+        window.addEventListener('mouseup', () => { dragging = false; });
+
+        stage.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) beginDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        stage.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        stage.addEventListener('touchend', () => { dragging = false; });
+
+        slider.addEventListener('input', () => {
+          zoom = parseFloat(slider.value) || 1;
+          applyTransform();
+        });
+
+        document.getElementById('close-crop').onclick = closeModal;
+        document.getElementById('crop-cancel').onclick = closeModal;
+        document.getElementById('crop-apply').onclick = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 256;
+          canvas.height = 256;
+          const ctx = canvas.getContext('2d');
+          const ratio = 256 / 240;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, 256, 256);
+
+          const iw = img.naturalWidth || 256;
+          const ih = img.naturalHeight || 256;
+          const scaleBase = Math.max(256 / iw, 256 / ih);
+          const drawW = iw * scaleBase * zoom;
+          const drawH = ih * scaleBase * zoom;
+          const cx = 128 + offsetX * ratio;
+          const cy = 128 + offsetY * ratio;
+          ctx.drawImage(img, cx - drawW / 2, cy - drawH / 2, drawW, drawH);
+
+          const resultUrl = canvas.toDataURL('image/jpeg', 0.88);
+          closeModal();
+          if (typeof onSaveCropped === 'function') onSaveCropped(resultUrl);
+        };
+      }
+
+      function renderDeviceAccounts() {
+        const box = document.getElementById('device-accounts-box');
+        const list = document.getElementById('device-accounts-list');
+        if (!box || !list) return;
+        if (!store.users.length) {
+          box.classList.add('hidden');
+          list.innerHTML = '';
+          return;
+        }
+        box.classList.remove('hidden');
+        list.innerHTML = store.users.map((u) => `
+          <button type="button" data-quick-user="${escapeHTML(u.username)}" class="js-quick-user mh-btn px-2.5 py-1 rounded-xl bg-white dark:bg-darkbg-surface border border-brand-200 dark:border-darkbg-border text-[11px] font-bold flex items-center gap-1.5">
+            <img src="${escapeHTML(u.avatarUrl || buildInitialAvatarDataUrl(u.displayName, u.username))}" alt="" class="w-4 h-4 rounded-md object-cover" />
+            <span>@${escapeHTML(u.username)}</span>
+          </button>
+        `).join('');
+
+        list.querySelectorAll('.js-quick-user').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const uname = btn.getAttribute('data-quick-user');
+            const target = store.users.find((u) => u.username === uname);
+            document.getElementById('tab-login').click();
+            document.getElementById('login-username').value = uname;
+            if (target?.email) {
+              document.getElementById('login-email').value = target.email;
+            }
+            document.getElementById('login-password').focus();
+          });
+        });
+      }
+
+      function enterAppShell() {
+        const user = getCurrentUser();
+        if (!user) return;
+        document.getElementById('auth-screen').classList.add('hidden');
+        const shell = document.getElementById('app-shell');
+        shell.classList.remove('hidden');
+        shell.classList.add('flex');
+        renderSidebarAndNav();
+        renderCurrentView();
+      }
+
+      function renderSidebarAndNav() {
+        const user = getCurrentUser();
+        if (!user) return;
+
+        const navItems = [
+          { id: 'feed', label: t('navFeed'), icon: '🏠' },
+          { id: 'explore', label: t('navExplore'), icon: 'Compass'.trim() },
+          { id: 'create', label: t('navCreate'), icon: '➕' },
+          { id: 'notifications', label: t('navNotifications'), icon: '🔔' },
+          { id: 'messages', label: t('navMessages'), icon: '💬' },
+          { id: 'profile', label: t('navProfile'), icon: '👤' },
+          { id: 'settings', label: t('navSettings'), icon: '⚙️' }
+        ];
+        if (isOfficialAdmin(user)) {
+          navItems.push({ id: 'admin', label: t('navAdmin'), icon: '🛡️' });
+        }
+
+        const desktopNav = document.getElementById('desktop-nav');
+        if (desktopNav) {
+          desktopNav.innerHTML = navItems.map((item) => {
+            const active = uiState.activeTab === item.id;
+            return `
+              <button type="button" data-nav="${item.id}" class="js-nav-item mh-btn w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold text-left ${
+                active
+                  ? 'bg-brand-400 text-slate-950 shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-brand-50 dark:hover:bg-darkbg-elevated'
+              }">
+                <span class="text-sm">${item.icon}</span>
+                <span>${item.label}</span>
+              </button>
+            `;
+          }).join('');
+        }
+
+        const mobileNav = document.getElementById('mobile-bottom-nav');
+        if (mobileNav) {
+          const mobileItems = navItems.filter((i) => ['feed', 'explore', 'notifications', 'messages', 'profile'].includes(i.id));
+          mobileNav.innerHTML = mobileItems.map((item) => {
+            const active = uiState.activeTab === item.id;
+            return `
+              <button type="button" data-nav="${item.id}" class="js-nav-item mh-btn flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold ${
+                active ? 'text-amber-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'
+              }">
+                <span class="text-base leading-none">${item.icon}</span>
+                <span>${item.label}</span>
+              </button>
+            `;
+          }).join('');
+        }
+
+        const card = document.getElementById('sidebar-user-card');
+        if (card) {
+          card.innerHTML = `
+            <div class="flex items-center gap-2.5">
+              <img src="${escapeHTML(user.avatarUrl || buildInitialAvatarDataUrl(user.displayName, user.username))}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0" />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-extrabold truncate">${escapeHTML(user.displayName)}</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">@${escapeHTML(user.username)}</p>
+              </div>
+            </div>
+            <button type="button" id="btn-sidebar-logout" class="mh-btn mt-2.5 w-full py-1.5 rounded-xl bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border text-[11px] font-bold">
+              ${escapeHTML(t('logoutBtn'))}
+            </button>
+          `;
+          document.getElementById('btn-sidebar-logout')?.addEventListener('click', () => {
+            store.currentUserId = null;
+            saveStore();
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('flex');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            renderDeviceAccounts();
+            showToast('Você saiu da sessão. Seu perfil continua salvo neste dispositivo.', 'info');
+          });
+        }
+
+        document.querySelectorAll('.js-nav-item').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            uiState.activeTab = btn.getAttribute('data-nav');
+            renderSidebarAndNav();
+            renderCurrentView();
+          });
+        });
+      }
+
+      function renderCurrentView() {
+        const container = document.getElementById('main-view-container');
+        const user = getCurrentUser();
+        if (!container || !user) return;
+
+        if (uiState.activeTab === 'feed') {
+          renderFeedView(container, user);
+        } else if (uiState.activeTab === 'explore') {
+          renderExploreView(container, user);
+        } else if (uiState.activeTab === 'create') {
+          renderCreateView(container, user);
+        } else if (uiState.activeTab === 'notifications') {
+          renderNotificationsView(container, user);
+        } else if (uiState.activeTab === 'messages') {
+          renderMessagesView(container, user);
+        } else if (uiState.activeTab === 'profile') {
+          renderProfileView(container, user);
+        } else if (uiState.activeTab === 'settings') {
+          renderSettingsView(container, user);
+        } else if (uiState.activeTab === 'admin' && isOfficialAdmin(user)) {
+          renderAdminView(container, user);
+        } else {
+          uiState.activeTab = 'feed';
+          renderFeedView(container, user);
+        }
+      }
+
+      function renderFeedView(container, user) {
+        const activeAnnouncements = getActiveGlobalAnnouncements();
+        const announcementsHtml = activeAnnouncements.map((a) => `
+          <div class="mh-card p-4 bg-brand-50 dark:bg-darkbg-elevated border-brand-300 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-amber-900 dark:text-brand-300">📢 Mural Group · GLOBAL</span>
+              <span class="text-[10px] text-slate-500">${new Date(a.createdAt).toLocaleString('pt-BR')}</span>
+            </div>
+            <p class="text-sm text-slate-800 dark:text-slate-100">${escapeHTML(a.text)}</p>
+          </div>
+        `).join('');
+
+        const postsHtml = store.posts.length
+          ? store.posts.map((post) => {
+              const author = getUserById(post.authorId) || { displayName: 'Membro', username: 'membro', avatarUrl: buildInitialAvatarDataUrl('M', 'm') };
+              const isOwner = isUserOwnerOfPost(post, user.id);
+              const liked = Array.isArray(post.likes) && post.likes.includes(user.id);
+              return `
+                <article class="mh-card p-4 sm:p-5 bg-white dark:bg-darkbg-surface space-y-3 mh-fade-in">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <img src="${escapeHTML(author.avatarUrl || buildInitialAvatarDataUrl(author.displayName, author.username))}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0" />
+                      <div class="min-w-0">
+                        <p class="text-xs font-extrabold truncate flex items-center gap-1">
+                          <span class="truncate">${escapeHTML(author.displayName)}</span>
+                          ${renderVerifiedBadgeHtml(author)}
+                        </p>
+                        <p class="text-[11px] text-slate-500 truncate">@${escapeHTML(author.username)} · ${new Date(post.createdAt).toLocaleString('pt-BR')}</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      ${!isOwner ? `<button type="button" data-report-post="${post.id}" class="js-report-post mh-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-amber-700 dark:text-brand-400 hover:bg-amber-50 dark:hover:bg-darkbg-elevated">Denunciar</button>` : ''}
+                      ${isOwner ? `<button type="button" data-delete-post="${post.id}" class="js-delete-post mh-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30">${escapeHTML(t('deleteBtn'))}</button>` : ''}
+                    </div>
+                  </div>
+                    </div>
+                    ${isOwner ? `<button type="button" data-delete-post="${post.id}" class="js-delete-post mh-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30">${escapeHTML(t('deleteBtn'))}</button>` : ''}
+                  </div>
+                  ${post.caption ? `<p class="text-sm leading-relaxed whitespace-pre-line">${escapeHTML(post.caption)}</p>` : ''}
+                  ${post.mediaDataUrl ? `<img src="${escapeHTML(post.mediaDataUrl)}" alt="Imagem da publicação" class="w-full max-h-96 object-cover rounded-2xl border border-slate-100 dark:border-darkbg-border" />` : ''}
+                  <div class="flex items-center gap-3 pt-1">
+                    <button type="button" data-like-post="${post.id}" class="js-like-post mh-btn px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-darkbg-elevated text-xs font-bold">
+                      ${liked ? '💛' : '🤍'} ${escapeHTML(t('likeBtn'))} (${Array.isArray(post.likes) ? post.likes.length : 0})
+                    </button>
+                  </div>
+                </article>
+              `;
+            }).join('')
+          : `
+            <div class="mh-card p-8 bg-white dark:bg-darkbg-surface text-center space-y-2">
+              <p class="font-display font-bold text-base">${escapeHTML(t('emptyFeedTitle'))}</p>
+              <p class="text-xs text-slate-500">${t('emptyFeedDesc')}</p>
+            </div>
+          `;
+
+        container.innerHTML = `<div class="space-y-4">${announcementsHtml}${postsHtml}</div>`;
+
+        container.querySelectorAll('.js-like-post').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-like-post');
+            const post = store.posts.find((p) => p.id === pid);
+            if (!post) return;
+            post.likes = Array.isArray(post.likes) ? post.likes : [];
+            if (post.likes.includes(user.id)) {
+              post.likes = post.likes.filter((id) => id !== user.id);
+            } else {
+              post.likes.push(user.id);
+            }
+            saveStore();
+            renderCurrentView();
+          });
+        });
+
+        container.querySelectorAll('.js-delete-post').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-delete-post');
+            const currentUser = getCurrentUser();
+            const post = store.posts.find((p) => p.id === pid);
+            if (!isUserOwnerOfPost(post, currentUser?.id)) {
+              return showToast('Acesso negado: você só pode excluir suas próprias postagens.', 'error');
+            }
+            store.posts = store.posts.filter((p) => p.id !== pid);
+            saveStore();
+            renderCurrentView();
+            showToast('Publicação removida.', 'info');
+          });
+        });
+
+        container.querySelectorAll('.js-report-post').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pid = btn.getAttribute('data-report-post');
+            const post = store.posts.find((p) => p.id === pid);
+            if (!post || post.authorId === user.id) return;
+            store.reports.unshift({
+              id: generateId('rep'),
+              reportedUserId: post.authorId,
+              reporterUserId: user.id,
+              postId: post.id,
+              reason: 'Denúncia enviada pelo Mural',
+              createdAt: Date.now()
+            });
+            saveStore();
+            showToast('Denúncia enviada ao painel administrativo.', 'info');
+          });
+        });
+      }
+
+      function renderExploreView(container, user) {
+        const others = store.users.filter((u) => u.id !== user.id);
+        container.innerHTML = `
+          <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-4">
+            <h2 class="font-display font-bold text-base">${escapeHTML(t('exploreTitle'))}</h2>
+            ${
+              others.length
+                ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${others.map((u) => `
+                    <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-darkbg-border flex items-center gap-3">
+                      <img src="${escapeHTML(u.avatarUrl || buildInitialAvatarDataUrl(u.displayName, u.username))}" alt="" class="w-11 h-11 rounded-xl object-cover" />
+                      <div class="min-w-0 flex-1">
+                        <p class="text-xs font-extrabold truncate flex items-center gap-1">
+                          <span class="truncate">${escapeHTML(u.displayName)}</span>
+                          ${renderVerifiedBadgeHtml(u)}
+                        </p>
+                        <p class="text-[11px] text-slate-500 truncate">@${escapeHTML(u.username)}</p>
+                      </div>
+                    </div>
+                  `).join('')}</div>`
+                : `<p class="text-xs text-slate-500">${escapeHTML(t('exploreEmpty'))}</p>`
+            }
+          </div>
+        `;
+      }
+
+      function renderCreateView(container, user) {
+        container.innerHTML = `
+          <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-4 max-w-2xl mx-auto">
+            <h2 class="font-display font-bold text-base">${escapeHTML(t('createTitle'))}</h2>
+            <div>
+              <label for="draft-caption" class="block text-xs font-semibold mb-1">${escapeHTML(t('captionLabel'))}</label>
+              <textarea id="draft-caption" rows="4" maxlength="1000" placeholder="${escapeHTML(t('captionPlaceholder'))}" class="w-full rounded-2xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated p-3.5 text-sm outline-none focus:border-brand-500"></textarea>
+            </div>
+            <div>
+              <label for="draft-file" class="block text-xs font-semibold mb-1">${escapeHTML(t('imageOptionalLabel'))}</label>
+              <input id="draft-file" type="file" accept="image/*" class="block w-full text-xs text-slate-500" />
+            </div>
+            <button type="button" id="btn-submit-draft" class="mh-btn px-5 py-2.5 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-900 font-extrabold text-xs">
+              ${escapeHTML(t('publishBtn'))}
+            </button>
+          </div>
+        `;
+
+        document.getElementById('draft-file').onchange = (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            uiState.draftMediaDataUrl = String(reader.result || '');
+            showToast('Imagem anexada à publicação.', 'success');
+          };
+          reader.readAsDataURL(file);
+        };
+
+        document.getElementById('btn-submit-draft').onclick = () => {
+          const current = getCurrentUser();
+          const rateCheck = checkPostRateLimit(current.id);
+          if (!rateCheck.allowed) {
+            return showToast(rateCheck.message, 'warning');
+          }
+          const caption = document.getElementById('draft-caption').value.trim();
+          if (!caption && !uiState.draftMediaDataUrl) {
+            return showToast('Escreva um texto ou escolha uma imagem para publicar.', 'error');
+          }
+          store.posts.unshift({
+            id: generateId('post'),
+            authorId: current.id,
+            caption,
+            mediaDataUrl: uiState.draftMediaDataUrl || '',
+            likes: [],
+            comments: [],
+            createdAt: Date.now()
+          });
+          uiState.draftMediaDataUrl = '';
+          saveStore();
+          uiState.activeTab = 'feed';
+          renderSidebarAndNav();
+          renderCurrentView();
+          showToast('Publicação enviada ao Mural!', 'success');
+        };
+      }
+
+      function renderNotificationsView(container, user) {
+        const activeAnnouncements = getActiveGlobalAnnouncements();
+        const globalItems = activeAnnouncements.map((a) => ({
+          id: a.id,
+          title: 'Mural Group',
+          tag: 'GLOBAL',
+          text: a.text,
+          createdAt: a.createdAt
+        }));
+        const userItems = store.notifications
+          .filter((n) => n.targetUserId === user.id)
+          .map((n) => ({
+            id: n.id,
+            title: n.title || 'MuralHub',
+            tag: 'AVISO',
+            text: n.text,
+            createdAt: n.createdAt
+          }));
+        const all = [...globalItems, ...userItems].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+        container.innerHTML = `
+          <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-3">
+            <h2 class="font-display font-bold text-base">${escapeHTML(t('notificationsTitle'))}</h2>
+            ${
+              all.length
+                ? all.map((item) => `
+                    <div class="p-3.5 rounded-2xl border border-brand-200/80 dark:border-darkbg-border bg-brand-50/40 dark:bg-darkbg-elevated space-y-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <div>
+                          <p class="text-xs font-extrabold">${escapeHTML(item.title)}</p>
+                          <span class="inline-block text-[10px] font-extrabold tracking-wider px-2 py-0.5 rounded-md bg-brand-300 text-slate-950 mt-0.5">${escapeHTML(item.tag)}</span>
+                        </div>
+                        <span class="text-[10px] text-slate-500">${new Date(item.createdAt).toLocaleString('pt-BR')}</span>
+                      </div>
+                      <p class="text-xs text-slate-700 dark:text-slate-200 pt-1">${escapeHTML(item.text)}</p>
+                    </div>
+                  `).join('')
+                : `<p class="text-xs text-slate-500">${escapeHTML(t('notificationsEmpty'))}</p>`
+            }
+          </div>
+        `;
+      }
+
+      function renderMessagesView(container, user) {
+        const contacts = store.users.filter((u) => u.id !== user.id);
+        if (!uiState.selectedChatUserId && contacts.length) {
+          uiState.selectedChatUserId = contacts[0].id;
+        }
+        const selected = getUserById(uiState.selectedChatUserId);
+        const chatKey = selected ? [user.id, selected.id].sort().join('__') : '';
+        const msgs = chatKey ? (store.messagesByChat[chatKey] || []) : [];
+
+        container.innerHTML = `
+          <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-4">
+            <h2 class="font-display font-bold text-base">${escapeHTML(t('messagesTitle'))}</h2>
+            ${
+              !contacts.length
+                ? `<p class="text-xs text-slate-500">${escapeHTML(t('messagesNoContacts'))}</p>`
+                : `
+                  <div class="flex flex-wrap gap-2">
+                    ${contacts.map((c) => `
+                      <button type="button" data-chat-user="${c.id}" class="js-chat-user mh-btn px-3 py-1.5 rounded-xl text-xs font-bold ${c.id === selected?.id ? 'bg-brand-400 text-slate-950' : 'bg-slate-100 dark:bg-darkbg-elevated'}">
+                        @${escapeHTML(c.username)}
+                      </button>
+                    `).join('')}
+                  </div>
+                  <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-darkbg-elevated border border-slate-200 dark:border-darkbg-border space-y-2 max-h-64 overflow-y-auto">
+                    ${
+                      msgs.length
+                        ? msgs.map((m) => `
+                            <div class="text-xs ${m.senderId === user.id ? 'text-right' : 'text-left'}">
+                              <span class="inline-block px-3 py-1.5 rounded-2xl ${m.senderId === user.id ? 'bg-brand-400 text-slate-950 font-semibold' : 'bg-white dark:bg-darkbg-surface'}">${escapeHTML(m.text)}</span>
+                            </div>
+                          `).join('')
+                        : `<p class="text-xs text-slate-400 text-center">${escapeHTML(t('messagesEmpty'))}</p>`
+                    }
+                  </div>
+                  <form id="chat-send-form" class="flex gap-2">
+                    <input id="chat-input" type="text" required placeholder="${escapeHTML(t('messagePlaceholder'))}" class="flex-1 rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2 text-xs outline-none" />
+                    <button type="submit" class="mh-btn px-4 py-2 rounded-xl bg-brand-400 text-slate-950 font-extrabold text-xs">${escapeHTML(t('sendBtn'))}</button>
+                  </form>
+                `
+            }
+          </div>
+        `;
+
+        container.querySelectorAll('.js-chat-user').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            uiState.selectedChatUserId = btn.getAttribute('data-chat-user');
+            renderCurrentView();
+          });
+        });
+
+        document.getElementById('chat-send-form')?.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('chat-input');
+          const text = input.value.trim();
+          if (!text || !chatKey) return;
+          store.messagesByChat[chatKey] = store.messagesByChat[chatKey] || [];
+          store.messagesByChat[chatKey].push({
+            id: generateId('msg'),
+            senderId: user.id,
+            text,
+            createdAt: Date.now()
+          });
+          saveStore();
+          renderCurrentView();
+        });
+      }
+
+      function renderProfileView(container, user) {
+        const myPosts = store.posts.filter((p) => p.authorId === user.id);
+        container.innerHTML = `
+          <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-3.5">
+                <img src="${escapeHTML(user.avatarUrl || buildInitialAvatarDataUrl(user.displayName, user.username))}" alt="" class="w-16 h-16 rounded-2xl object-cover border border-brand-300" />
+                <div>
+                  <h2 class="font-display font-extrabold text-lg flex items-center gap-1.5">
+                    <span>${escapeHTML(user.displayName)}</span>
+                    ${renderVerifiedBadgeHtml(user)}
+                  </h2>
+                  <p class="text-xs text-slate-500">@${escapeHTML(user.username)} · ${myPosts.length} ${escapeHTML(t('postsCountSuffix'))}</p>
+                </div>
+              </div>
+              <button type="button" id="btn-edit-profile-modal" class="mh-btn px-4 py-2 rounded-xl bg-brand-400 text-slate-950 font-bold text-xs">
+                ${escapeHTML(t('editProfileBtn'))}
+              </button>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btn-edit-profile-modal').onclick = () => {
+          let pendingAvatar = user.avatarUrl || buildInitialAvatarDataUrl(user.displayName, user.username);
+          openModal(`
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-base">Editar perfil</h3>
+                <button type="button" id="close-edit-prof" class="mh-btn px-2 py-1 text-sm">✕</button>
+              </div>
+              <div class="flex items-center gap-3">
+                <img id="edit-prof-preview" src="${escapeHTML(pendingAvatar)}" alt="" class="w-14 h-14 rounded-2xl object-cover" />
+                <div class="flex flex-wrap gap-2">
+                  <label for="edit-prof-file" class="mh-btn px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-darkbg-elevated text-xs font-bold">Nova foto</label>
+                  <input id="edit-prof-file" type="file" accept="image/*" class="hidden" />
+                  <button type="button" id="edit-prof-crop" class="mh-btn px-3 py-1.5 rounded-xl bg-brand-200 text-slate-950 text-xs font-bold">Reenquadrar</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold mb-1">Nome de exibição</label>
+                <input id="edit-prof-name" type="text" value="${escapeHTML(user.displayName)}" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3 py-2 text-sm" />
+              </div>
+              <div class="flex gap-2">
+                <button type="button" id="cancel-edit-prof" class="mh-btn flex-1 py-2 rounded-xl border border-slate-200 dark:border-darkbg-border text-xs font-bold">Cancelar</button>
+                <button type="button" id="save-edit-prof" class="mh-btn flex-1 py-2 rounded-xl bg-brand-400 text-slate-950 font-extrabold text-xs">Salvar</button>
+              </div>
+            </div>
+          `, 'max-w-md');
+
+          document.getElementById('close-edit-prof').onclick = closeModal;
+          document.getElementById('cancel-edit-prof').onclick = closeModal;
+
+          document.getElementById('edit-prof-file').onchange = (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => {
+              pendingAvatar = String(r.result || '');
+              document.getElementById('edit-prof-preview').src = pendingAvatar;
+            };
+            r.readAsDataURL(f);
+          };
+
+          document.getElementById('edit-prof-crop').onclick = () => {
+            openAvatarCropModal(pendingAvatar, (cropped) => {
+              pendingAvatar = cropped;
+              const prev = document.getElementById('edit-prof-preview');
+              if (prev) prev.src = cropped;
+            });
+          };
+
+          document.getElementById('save-edit-prof').onclick = () => {
+            const dCheck = validateDisplayName(document.getElementById('edit-prof-name').value);
+            if (!dCheck.ok) return showToast(dCheck.msg, 'error');
+            user.displayName = dCheck.clean;
+            user.avatarUrl = pendingAvatar;
+            saveStore();
+            closeModal();
+            renderSidebarAndNav();
+            renderCurrentView();
+            showToast('Perfil atualizado!', 'success');
+          };
+        };
+      }
+
+      function renderSettingsView(container, user) {
+        container.innerHTML = `
+          <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-5">
+            <h2 class="font-display font-bold text-base">${escapeHTML(t('settingsTitle'))}</h2>
+
+            <div class="p-3.5 rounded-2xl bg-brand-50/70 dark:bg-darkbg-elevated text-xs space-y-1">
+              <p><strong>${escapeHTML(t('activeAccountLabel'))}</strong> ${escapeHTML(user.displayName)} (@${escapeHTML(user.username)})</p>
+              <p><strong>${escapeHTML(t('emailInfoLabel'))}</strong> ${escapeHTML(user.email)}</p>
+              <p class="text-slate-500">${escapeHTML(t('settingsPersistNote'))}</p>
+            </div>
+
+            <div class="p-4 rounded-2xl border border-brand-200 dark:border-darkbg-border bg-brand-50/40 dark:bg-darkbg-elevated space-y-3">
+              <div>
+                <h3 class="font-display font-bold text-sm">${escapeHTML(t('privacyTermsTitle'))}</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHTML(t('privacyTermsDesc'))}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-legal-doc="terms" class="js-open-legal mh-btn px-3 py-1.5 rounded-xl border border-slate-300 dark:border-darkbg-border bg-white dark:bg-darkbg-surface text-xs font-bold">${escapeHTML(t('termsLink'))}</button>
+                <button type="button" data-legal-doc="privacy" class="js-open-legal mh-btn px-3 py-1.5 rounded-xl border border-slate-300 dark:border-darkbg-border bg-white dark:bg-darkbg-surface text-xs font-bold">${escapeHTML(t('privacyLink'))}</button>
+                <button type="button" data-legal-doc="rules" class="js-open-legal mh-btn px-3 py-1.5 rounded-xl border border-slate-300 dark:border-darkbg-border bg-white dark:bg-darkbg-surface text-xs font-bold">${escapeHTML(t('rulesLink'))}</button>
+              </div>
+              <div class="pt-2 border-t border-slate-200 dark:border-darkbg-border">
+                <button type="button" id="btn-lgpd-delete-account" class="mh-btn px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+                  ${escapeHTML(t('lgpdDeleteBtn'))}
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2.5 pt-2">
+              <button type="button" id="btn-logout-session" class="mh-btn px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-darkbg-elevated text-xs font-bold">${escapeHTML(t('logoutBtn'))}</button>
+              <button type="button" id="btn-reset-all-local" class="mh-btn px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold">${escapeHTML(t('resetAllLocalBtn'))}</button>
+            </div>
+          </div>
+        `;
+
+        container.querySelectorAll('.js-open-legal').forEach((btn) => {
+          btn.addEventListener('click', () => openLegalDocModal(btn.getAttribute('data-legal-doc')));
+        });
+
+        document.getElementById('btn-lgpd-delete-account')?.addEventListener('click', () => {
+          openModal(`
+            <div class="space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-base text-rose-600">Confirmar exclusão definitiva (LGPD)</h3>
+                <button type="button" id="close-lgpd-del" class="mh-btn px-2 py-1 text-sm">✕</button>
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Tem certeza de que deseja <strong>excluir sua conta e apagar seus dados</strong>? Isso removerá seu perfil, postagens, favoritos, mensagens e dados locais vinculados a <strong>@${escapeHTML(user.username)}</strong>. Essa ação não pode ser desfeita.
+              </p>
+              <div class="flex gap-2 pt-1">
+                <button type="button" id="cancel-lgpd-del" class="mh-btn flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-darkbg-border text-xs font-bold">Cancelar</button>
+                <button type="button" id="confirm-lgpd-del" class="mh-btn flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Sim, apagar tudo</button>
+              </div>
+            </div>
+          `, 'max-w-md');
+
+          document.getElementById('close-lgpd-del').onclick = closeModal;
+          document.getElementById('cancel-lgpd-del').onclick = closeModal;
+          document.getElementById('confirm-lgpd-del').onclick = () => {
+            const uid = user.id;
+            closeModal();
+            deleteUserAccountPermanently(uid);
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('flex');
+            document.getElementById('auth-screen').classList.remove('hidden');
+            renderDeviceAccounts();
+            showToast('Sua conta e seus dados pessoais foram excluídos conforme a LGPD.', 'info');
+          };
+        });
+
+        document.getElementById('btn-logout-session').onclick = () => {
+          store.currentUserId = null;
+          saveStore();
+          document.getElementById('app-shell').classList.add('hidden');
+          document.getElementById('app-shell').classList.remove('flex');
+          document.getElementById('auth-screen').classList.remove('hidden');
+          renderDeviceAccounts();
+        };
+
+        document.getElementById('btn-reset-all-local').onclick = () => {
+          localStorage.removeItem(STORAGE_KEY);
+          store = getDefaultStore();
+          document.getElementById('app-shell').classList.add('hidden');
+          document.getElementById('app-shell').classList.remove('flex');
+          document.getElementById('auth-screen').classList.remove('hidden');
+          renderDeviceAccounts();
+          renderCookieBanner();
+          showToast('Todos os dados locais foram apagados.', 'info');
+        };
+      }
+
+      function renderAdminView(container) {
+        const current = getCurrentUser();
+        if (!isOfficialAdmin(current)) {
+          uiState.activeTab = 'feed';
+          renderFeedView(container, current);
+          return;
+        }
+
+        const totalUsersCount = store.users.length;
+        const reportsList = Array.isArray(store.reports) ? store.reports : [];
+
+        const reportsHtml = reportsList.length
+          ? reportsList.map((rep) => {
+              const reportedUser = getUserById(rep.reportedUserId) || {
+                displayName: 'Usuário removido',
+                username: 'removido',
+                avatarUrl: buildInitialAvatarDataUrl('U', 'u')
+              };
+              const reporterUser = getUserById(rep.reporterUserId) || {
+                displayName: 'Membro',
+                username: 'membro',
+                avatarUrl: buildInitialAvatarDataUrl('M', 'm')
+              };
+              return `
+                <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-darkbg-border bg-slate-50/70 dark:bg-darkbg-elevated space-y-2.5">
+                  <div class="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                    <span>${escapeHTML(rep.reason || 'Denúncia')}</span>
+                    <span>${new Date(rep.createdAt || Date.now()).toLocaleString('pt-BR')}</span>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="p-2.5 rounded-xl bg-white dark:bg-darkbg-surface border border-rose-200/70 dark:border-darkbg-border flex items-center gap-2.5">
+                      <img src="${escapeHTML(reportedUser.avatarUrl || buildInitialAvatarDataUrl(reportedUser.displayName, reportedUser.username))}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0" />
+                      <div class="min-w-0">
+                        <span class="text-[10px] font-extrabold text-rose-600 uppercase block">Denunciado</span>
+                        <p class="text-xs font-extrabold truncate">${escapeHTML(reportedUser.displayName)}</p>
+                        <p class="text-[11px] text-slate-500 truncate">@${escapeHTML(reportedUser.username)}</p>
+                      </div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white dark:bg-darkbg-surface border border-slate-200/80 dark:border-darkbg-border flex items-center gap-2.5">
+                      <img src="${escapeHTML(reporterUser.avatarUrl || buildInitialAvatarDataUrl(reporterUser.displayName, reporterUser.username))}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0" />
+                      <div class="min-w-0">
+                        <span class="text-[10px] font-extrabold text-amber-700 dark:text-brand-400 uppercase block">Quem denunciou</span>
+                        <p class="text-xs font-extrabold truncate">${escapeHTML(reporterUser.displayName)}</p>
+                        <p class="text-[11px] text-slate-500 truncate">@${escapeHTML(reporterUser.username)}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : `<p class="text-xs text-slate-500">Nenhuma denúncia registrada no momento.</p>`;
+
+        container.innerHTML = `
+          <div class="space-y-4">
+            <div class="mh-card p-5 bg-white dark:bg-darkbg-surface flex items-center justify-between gap-4">
+              <div>
+                <h2 class="font-display font-bold text-base">${escapeHTML(t('adminTitle'))}</h2>
+                <p class="text-xs text-slate-500">Total de usuários cadastrados na plataforma</p>
+              </div>
+              <div class="px-4 py-2.5 rounded-2xl bg-brand-100 dark:bg-darkbg-elevated border border-brand-300 text-right shrink-0">
+                <span class="text-[10px] font-extrabold uppercase text-amber-900 dark:text-brand-300 block">Usuários</span>
+                <span id="admin-total-users" class="font-display font-extrabold text-xl text-slate-900 dark:text-white">${totalUsersCount}</span>
+              </div>
+            </div>
+
+            <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-3">
+              <h3 class="font-display font-bold text-sm">Aviso global</h3>
+              <form id="admin-global-form" class="space-y-3">
+                <textarea id="admin-global-text" rows="3" required placeholder="${escapeHTML(t('adminPlaceholder'))}" class="w-full rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated p-3 text-sm"></textarea>
+                <button type="submit" class="mh-btn px-4 py-2 rounded-xl bg-brand-400 text-slate-950 font-extrabold text-xs">${escapeHTML(t('adminSendBtn'))}</button>
+              </form>
+            </div>
+
+            <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-3">
+              <h3 class="font-display font-bold text-sm">Selo de verificado por nome de usuário (@)</h3>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="admin-verify-search" type="text" placeholder="Pesquisar @usuario (ex: ana.silva)" class="flex-1 rounded-xl border border-slate-200 dark:border-darkbg-border bg-slate-50 dark:bg-darkbg-elevated px-3.5 py-2 text-xs outline-none focus:border-brand-500" />
+              </div>
+              <div id="admin-verify-results" class="space-y-2 pt-1"></div>
+            </div>
+
+            <div class="mh-card p-5 bg-white dark:bg-darkbg-surface space-y-3">
+              <h3 class="font-display font-bold text-sm">Denúncias (${reportsList.length})</h3>
+              <div class="space-y-2.5">${reportsHtml}</div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('admin-global-form').onsubmit = (e) => {
+          e.preventDefault();
+          const txt = document.getElementById('admin-global-text').value.trim();
+          if (!txt) return;
+          store.globalAnnouncements.unshift({
+            id: generateId('glob'),
+            text: txt,
+            createdAt: Date.now()
+          });
+          saveStore();
+          document.getElementById('admin-global-text').value = '';
+          showToast('Aviso global publicado no Mural e nas Notificações!', 'success');
+        };
+
+        const searchInput = document.getElementById('admin-verify-search');
+        const resultsBox = document.getElementById('admin-verify-results');
+
+        const renderVerifySearchResults = () => {
+          const query = String(searchInput.value || '').trim().replace(/^@+/, '').toLowerCase();
+          if (!query) {
+            resultsBox.innerHTML = `<p class="text-xs text-slate-500">Digite um nome de usuário (@) para buscar e colocar ou remover o selo de verificado.</p>`;
+            return;
+          }
+          const matches = store.users.filter((u) => {
+            const uname = String(u.usernameLower || u.username || '').toLowerCase();
+            const dname = String(u.displayName || '').toLowerCase();
+            return uname.includes(query) || dname.includes(query);
+          });
+
+          if (!matches.length) {
+            resultsBox.innerHTML = `<p class="text-xs text-slate-500">Nenhum usuário encontrado para "@${escapeHTML(query)}".</p>`;
+            return;
+          }
+
+          resultsBox.innerHTML = matches.map((target) => {
+            const isVerified = Boolean(target.verified);
+            return `
+              <div class="p-3 rounded-2xl border border-slate-200 dark:border-darkbg-border bg-slate-50/70 dark:bg-darkbg-elevated flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <img src="${escapeHTML(target.avatarUrl || buildInitialAvatarDataUrl(target.displayName, target.username))}" alt="" class="w-10 h-10 rounded-xl object-cover shrink-0" />
+                  <div class="min-w-0">
+                    <p class="text-xs font-extrabold truncate flex items-center gap-1">
+                      <span class="truncate">${escapeHTML(target.displayName)}</span>
+                      ${renderVerifiedBadgeHtml(target)}
+                    </p>
+                    <p class="text-[11px] text-slate-500 truncate">@${escapeHTML(target.username)}</p>
+                  </div>
+                </div>
+                <button type="button" data-toggle-verify="${target.id}" class="js-toggle-verify mh-btn px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
+                  isVerified
+                    ? 'bg-slate-200 dark:bg-darkbg-surface text-slate-800 dark:text-slate-200'
+                    : 'bg-sky-500 hover:bg-sky-600 text-white'
+                }">
+                  ${isVerified ? 'Remover selo' : 'Colocar selo'}
+                </button>
+              </div>
+            `;
+          }).join('');
+
+          resultsBox.querySelectorAll('.js-toggle-verify').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              if (!isOfficialAdmin(getCurrentUser())) {
+                return showToast('Apenas o administrador oficial pode alterar o selo de verificado.', 'error');
+              }
+              const targetId = btn.getAttribute('data-toggle-verify');
+              const targetUser = getUserById(targetId);
+              if (!targetUser) return;
+              targetUser.verified = !Boolean(targetUser.verified);
+              saveStore();
+              renderSidebarAndNav();
+              renderVerifySearchResults();
+              showToast(
+                targetUser.verified
+                  ? `Selo de verificado ativado em @${targetUser.username}!`
+                  : `Selo de verificado removido de @${targetUser.username}.`,
+                'success'
+              );
+            });
+          });
+        };
+
+        searchInput.addEventListener('input', renderVerifySearchResults);
+        renderVerifySearchResults();
+      }
+
+      function bindAuthEvents() {
+        const tabLogin = document.getElementById('tab-login');
+        const tabRegister = document.getElementById('tab-register');
+        const loginForm = document.getElementById('login-form');
+        const registerForm = document.getElementById('register-form');
+        const regNameInput = document.getElementById('reg-displayname');
+        const regUserInput = document.getElementById('reg-username');
+        const regAvatarPreview = document.getElementById('reg-avatar-preview');
+        const regAvatarFile = document.getElementById('reg-avatar-file');
+        const regCropBtn = document.getElementById('reg-crop-btn');
+
+        const refreshDefaultRegAvatar = () => {
+          if (!uiState.regAvatarDataUrl && regAvatarPreview) {
+            regAvatarPreview.src = buildInitialAvatarDataUrl(regNameInput.value, regUserInput.value);
+          }
+        };
+        refreshDefaultRegAvatar();
+
+        tabLogin.onclick = () => {
+          tabLogin.className = 'mh-btn py-2 rounded-xl text-xs font-bold bg-white dark:bg-darkbg-surface text-slate-900 dark:text-white shadow-xs';
+          tabRegister.className = 'mh-btn py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400';
+          loginForm.classList.remove('hidden');
+          registerForm.classList.add('hidden');
+        };
+
+        tabRegister.onclick = () => {
+          tabRegister.className = 'mh-btn py-2 rounded-xl text-xs font-bold bg-white dark:bg-darkbg-surface text-slate-900 dark:text-white shadow-xs';
+          tabLogin.className = 'mh-btn py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400';
+          registerForm.classList.remove('hidden');
+          loginForm.classList.add('hidden');
+          refreshDefaultRegAvatar();
+        };
+
+        document.querySelectorAll('.js-toggle-pass').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-toggle-pass');
+            const input = document.getElementById(targetId);
+            if (!input) return;
+            const nextType = input.type === 'password' ? 'text' : 'password';
+            input.type = nextType;
+            btn.textContent = nextType === 'text' ? '🙈' : '👁';
+          });
+        });
+
+        regNameInput.oninput = () => {
+          refreshDefaultRegAvatar();
+          const fb = document.getElementById('reg-displayname-feedback');
+          const res = validateDisplayName(regNameInput.value);
+          fb.textContent = res.msg;
+          fb.className = `text-[11px] mt-1 ${res.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500 font-semibold'}`;
+        };
+
+        regUserInput.oninput = () => {
+          refreshDefaultRegAvatar();
+          const fb = document.getElementById('reg-username-feedback');
+          const res = validateUsername(regUserInput.value);
+          if (!res.ok) {
+            fb.textContent = res.msg;
+            fb.className = 'text-[11px] mt-1 text-rose-500 font-semibold';
+            return;
+          }
+          if (isUsernameTaken(res.clean)) {
+            fb.textContent = `Já existe uma conta com @${res.clean}. Escolha outro nome de usuário.`;
+            fb.className = 'text-[11px] mt-1 text-rose-500 font-semibold';
+            return;
+          }
+          fb.textContent = `@${res.clean} disponível.`;
+          fb.className = 'text-[11px] mt-1 text-emerald-600 dark:text-emerald-400';
+        };
+
+        regAvatarFile.onchange = (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = String(reader.result || '');
+            uiState.regSourceImageUrl = dataUrl;
+            uiState.regAvatarDataUrl = dataUrl;
+            regAvatarPreview.src = dataUrl;
+            regCropBtn.classList.remove('hidden');
+          };
+          reader.readAsDataURL(file);
+        };
+
+        regCropBtn.onclick = () => {
+          const src = uiState.regSourceImageUrl || uiState.regAvatarDataUrl;
+          if (!src) return;
+          openAvatarCropModal(src, (cropped) => {
+            uiState.regAvatarDataUrl = cropped;
+            regAvatarPreview.src = cropped;
+          });
+        };
+
+        document.getElementById('reg-birthdate').onchange = (e) => {
+          const fb = document.getElementById('reg-age-feedback');
+          const age = calculateAge(e.target.value);
+          if (age >= 0 && age < MIN_AGE_YEARS) {
+            fb.textContent = `Idade mínima exigida: ${MIN_AGE_YEARS} anos (ECA e LGPD). Cadastro bloqueado para menores de ${MIN_AGE_YEARS} anos.`;
+            fb.className = 'text-[11px] mt-1 text-rose-500 font-semibold';
+          } else {
+            fb.textContent = `Idade mínima: ${MIN_AGE_YEARS} anos. Sua data nunca aparece no perfil público.`;
+            fb.className = 'text-[11px] mt-1 text-slate-500';
+          }
+        };
+
+        const regAcceptCheckbox = document.getElementById('reg-accept-legal');
+        const regSubmitBtn = registerForm.querySelector('button[type="submit"]');
+        const syncRegisterAcceptButton = () => {
+          if (!regAcceptCheckbox || !regSubmitBtn) return;
+          const ok = Boolean(regAcceptCheckbox.checked);
+          regSubmitBtn.disabled = !ok;
+          regSubmitBtn.classList.toggle('opacity-50', !ok);
+          regSubmitBtn.classList.toggle('cursor-not-allowed', !ok);
+        };
+        if (regAcceptCheckbox && regSubmitBtn) {
+          regAcceptCheckbox.checked = false;
+          syncRegisterAcceptButton();
+          regAcceptCheckbox.addEventListener('change', syncRegisterAcceptButton);
+        }
+
+        loginForm.onsubmit = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          store = loadStore();
+          const rawUser = document.getElementById('login-username').value.trim().replace(/^@+/, '');
+          const rawEmail = document.getElementById('login-email').value.trim().toLowerCase();
+          const rawPass = document.getElementById('login-password').value;
+
+          const emailCheck = validateEmailAddress(rawEmail);
+          if (!emailCheck.ok) {
+            showToast(emailCheck.message, 'error');
+            return;
+          }
+
+          const rateCheck = checkLoginRateLimit(rawUser || rawEmail || 'guest');
+          if (!rateCheck.allowed) {
+            showToast(rateCheck.message, 'error');
+            return;
+          }
+
+          const lowerTargetUser = rawUser.toLowerCase();
+          const foundByUsername = store.users.find(
+            (u) => (u.usernameLower || String(u.username || '').replace(/^@+/, '').toLowerCase()) === lowerTargetUser
+          );
+          const foundByEmail = !foundByUsername && rawEmail
+            ? store.users.find((u) => String(u.email || '').trim().toLowerCase() === rawEmail)
+            : null;
+          const found = foundByUsername || foundByEmail;
+
+          if (!found) {
+            showToast(`Nenhuma conta encontrada com o usuário @${rawUser}. Crie uma conta primeiro.`, 'error');
+            return;
+          }
+
+          const savedEmail = String(found.email || '').trim().toLowerCase();
+          if (savedEmail && rawEmail && savedEmail !== rawEmail) {
+            showToast('E-mail incorreto para esta conta! Acesso bloqueado.', 'error');
+            return;
+          }
+
+          const authCheck = verifyPasswordOrEnroll(found, rawPass);
+          if (!authCheck.ok) {
+            showToast(authCheck.message, 'error');
+            return;
+          }
+
+          if (!found.email && rawEmail) {
+            found.email = rawEmail;
+          }
+          found.username = String(found.username || rawUser).replace(/^@+/, '');
+          found.usernameLower = found.username.toLowerCase();
+          found.isAdmin = isOfficialAdmin(found);
+          store.currentUserId = found.id;
+          recordAccessLog(found, 'login');
+          saveStore();
+          enterAppShell();
+          showToast(`Bem-vindo de volta, ${found.displayName}!`, 'success');
+        };
+
+        registerForm.onsubmit = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (regAcceptCheckbox && !regAcceptCheckbox.checked) {
+            return showToast('Marque "Li e concordo com os Termos de Uso e a Política de Privacidade" para criar a conta.', 'error');
+          }
+
+          const uCheck = validateUsername(regUserInput.value);
+          if (!uCheck.ok) return showToast(uCheck.msg, 'error');
+
+          if (isUsernameTaken(uCheck.clean)) {
+            return showToast(`Bloqueado: já existe uma conta com o nome de usuário @${uCheck.clean}. Só o nome de exibição pode repetir.`, 'error');
+          }
+
+          const dCheck = validateDisplayName(regNameInput.value);
+          if (!dCheck.ok) return showToast(dCheck.msg, 'error');
+
+          const birthDate = document.getElementById('reg-birthdate').value;
+          const email = document.getElementById('reg-email').value.trim();
+          const emailCheck = validateEmailAddress(email);
+          if (!emailCheck.ok) {
+            return showToast(emailCheck.message, 'error');
+          }
+          if (isEmailTaken(emailCheck.clean)) {
+            return showToast(`Já existe uma conta cadastrada com o e-mail ${emailCheck.clean}.`, 'error');
+          }
+
+          const password = document.getElementById('reg-password').value;
+          const passwordConfirm = document.getElementById('reg-password-confirm').value;
+
+          const age = calculateAge(birthDate);
+          if (age < MIN_AGE_YEARS) {
+            return showToast(`Cadastro bloqueado: é necessário ter pelo menos ${MIN_AGE_YEARS} anos de idade (ECA e LGPD).`, 'error');
+          }
+
+          if (String(password || '').trim().length < 6) {
+            return showToast('A senha deve ter pelo menos 6 caracteres.', 'error');
+          }
+
+          if (password !== passwordConfirm) {
+            return showToast('As senhas não coincidem.', 'error');
+          }
+
+          const avatarToUse = uiState.regAvatarDataUrl || buildInitialAvatarDataUrl(dCheck.clean, uCheck.clean);
+          const created = createAndLoginUser({
+            username: uCheck.clean,
+            displayName: dCheck.clean,
+            email: emailCheck.clean,
+            password,
+            avatarUrl: avatarToUse,
+            birthDate,
+            legalAcceptedAt: Date.now(),
+            provider: 'register-local'
+          });
+
+          if (created) {
+            uiState.regAvatarDataUrl = '';
+            uiState.regSourceImageUrl = '';
+            regCropBtn.classList.add('hidden');
+            registerForm.reset();
+            if (regAcceptCheckbox) regAcceptCheckbox.checked = false;
+            syncRegisterAcceptButton();
+            refreshDefaultRegAvatar();
+          }
+        };
+
+        document.querySelectorAll('.js-open-legal').forEach((btn) => {
+          btn.addEventListener('click', () => openLegalDocModal(btn.getAttribute('data-legal-doc')));
+        });
+
+        document.getElementById('btn-accept-cookies')?.addEventListener('click', () => {
+          store.preferences.cookieConsentAcceptedAt = Date.now();
+          saveStore();
+          renderCookieBanner();
+          showToast('Preferência de cookies salva.', 'success');
+        });
+
+        document.getElementById('auth-lang-select').onchange = (e) => {
+          const chosen = e.target.value;
+          applyLanguage(chosen);
+          const label = e.target.options[e.target.selectedIndex]?.textContent || chosen;
+          showToast(`${t('langChangedToast')} ${label}.`, 'info');
+        };
+
+        const toggleTheme = () => {
+          applyTheme(store.preferences.theme === 'dark' ? 'light' : 'dark');
+          renderCurrentView();
+        };
+        document.getElementById('btn-toggle-theme')?.addEventListener('click', toggleTheme);
+        document.getElementById('mobile-btn-theme')?.addEventListener('click', toggleTheme);
+
+        document.getElementById('mobile-btn-new-post')?.addEventListener('click', () => {
+          uiState.activeTab = 'create';
+          renderSidebarAndNav();
+          renderCurrentView();
+        });
+
+        document.getElementById('banner-reset-local-btn')?.addEventListener('click', () => {
+          localStorage.removeItem(STORAGE_KEY);
+          store = getDefaultStore();
+          document.getElementById('app-shell').classList.add('hidden');
+          document.getElementById('app-shell').classList.remove('flex');
+          document.getElementById('auth-screen').classList.remove('hidden');
+          renderDeviceAccounts();
+          renderCookieBanner();
+          showToast('Dados locais limpos.', 'info');
+        });
+      }
+
+      window.addEventListener('DOMContentLoaded', () => {
+        pruneExpiredAccessLogs();
+        getActiveGlobalAnnouncements();
+        mountLogos();
+        applyTheme(store.preferences.theme);
+        applyLanguage(store.preferences.language);
+        bindAuthEvents();
+        renderDeviceAccounts();
+        renderCookieBanner();
+
+        const existingSessionUser = getCurrentUser();
+        if (existingSessionUser) {
+          enterAppShell();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
