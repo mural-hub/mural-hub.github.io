@@ -3339,10 +3339,10 @@
       isApplyingCloudUpdate = false;
     }
   });
-</script>
-<!-- CONEXAO BLINDADA MURALHUB -->
+</script><!-- CONEXAO BLINDADA MURALHUB -->
 <script type="module">
-    const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
+  const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
+
   const { initializeApp } = await import(BASE + "firebase-app.js");
   const { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } = await import(BASE + "firebase-auth.js");
   const { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } = await import(BASE + "firebase-firestore.js");
@@ -3360,17 +3360,40 @@
   const db = getFirestore(app);
   let syncing = false, lastJson = "";
 
+  function pushCurrentUserToCloud(uid) {
+    try {
+      const raw = localStorage.getItem("muralhub_local_state_v1");
+      if (!raw) return;
+      const curr = JSON.parse(raw);
+      const me = (curr.users || []).find((u) => u.id === curr.currentUserId);
+      if (me) {
+        setDoc(doc(db, "users", uid), { ...me, authUid: uid }, { merge: true }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
   document.getElementById("register-form")?.addEventListener("submit", async () => {
     const e = document.getElementById("reg-email")?.value?.trim().toLowerCase();
     const p = document.getElementById("reg-password")?.value;
-    if (e && p?.length >= 6) await createUserWithEmailAndPassword(auth, e, p).catch(() => {});
+    if (e && p?.length >= 6) {
+      let cred = await createUserWithEmailAndPassword(auth, e, p).catch(() => null);
+      if (!cred) cred = await signInWithEmailAndPassword(auth, e, p).catch(() => null);
+      if (cred?.user) setTimeout(() => pushCurrentUserToCloud(cred.user.uid), 300);
+    }
   });
 
   document.getElementById("login-form")?.addEventListener("submit", async () => {
     const e = document.getElementById("login-email")?.value?.trim().toLowerCase();
     const p = document.getElementById("login-password")?.value;
-    if (e && p) await signInWithEmailAndPassword(auth, e, p).catch(() => {});
+    if (e && p) {
+      let cred = await signInWithEmailAndPassword(auth, e, p).catch(() => null);
+      if (!cred && p.length >= 6) {
+        cred = await createUserWithEmailAndPassword(auth, e, p).catch(() => null);
+      }
+      if (cred?.user) setTimeout(() => pushCurrentUserToCloud(cred.user.uid), 300);
+    }
   });
+
   const origSet = localStorage.setItem.bind(localStorage);
   localStorage.setItem = function (key, value) {
     origSet(key, value);
@@ -3380,12 +3403,7 @@
       const curr = JSON.parse(value);
       lastJson = value;
       const uid = auth.currentUser.uid;
-
-      const me = (curr.users || []).find((u) => u.id === curr.currentUserId);
-      if (me) {
-        const { passwordHash, ...safe } = me;
-        setDoc(doc(db, "users", uid), { ...safe, authUid: uid }, { merge: true }).catch(() => {});
-      }
+      pushCurrentUserToCloud(uid);
 
       (curr.posts || []).forEach((p) => {
         if (p.authorId === curr.currentUserId) setDoc(doc(db, "posts", p.id), { ...p, authorUid: uid }, { merge: true }).catch(() => {});
@@ -3433,11 +3451,12 @@
     } catch (e) { syncing = false; }
   }
 
-    onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
+  onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
   onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
 
   onAuthStateChanged(auth, (fbUser) => {
     if (!fbUser) return;
+    pushCurrentUserToCloud(fbUser.uid);
     onSnapshot(collection(db, "mensagens"), (s) => {
       const grouped = {};
       s.docs.map((d) => d.data()).filter((m) => m.fromUid === fbUser.uid || m.toUid === fbUser.uid).forEach((m) => {
