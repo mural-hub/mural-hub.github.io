@@ -3258,7 +3258,6 @@
       });
     })();
   </script>
-
 <!-- CONEXÃO EM TEMPO REAL COM O FIREBASE (MURALHUB) -->
 <script type="module">
   import { initializeApp } from "https://gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -3339,6 +3338,113 @@
     } catch (e) {
       isApplyingCloudUpdate = false;
     }
+  });
+</script>
+<!-- CONEXAO BLINDADA MURALHUB -->
+<script type="module">
+    const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
+  const { initializeApp } = await import(BASE + "firebase-app.js");
+  const { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } = await import(BASE + "firebase-auth.js");
+  const { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } = await import(BASE + "firebase-firestore.js");
+
+  const app = initializeApp({
+    apiKey: "AIzaSyBCtAGDR2A1QsAO60hSk3PvnzI_FMKPTMc",
+    authDomain: "muralhub" + ".firebaseapp.com",
+    projectId: "muralhub",
+    storageBucket: "muralhub" + ".firebasestorage.app",
+    messagingSenderId: "447659367437",
+    appId: "1:447659367437:web:365225862a44c406f40944"
+  });
+
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  let syncing = false, lastJson = "";
+
+  document.getElementById("register-form")?.addEventListener("submit", async () => {
+    const e = document.getElementById("reg-email")?.value?.trim().toLowerCase();
+    const p = document.getElementById("reg-password")?.value;
+    if (e && p?.length >= 6) await createUserWithEmailAndPassword(auth, e, p).catch(() => {});
+  });
+
+  document.getElementById("login-form")?.addEventListener("submit", async () => {
+    const e = document.getElementById("login-email")?.value?.trim().toLowerCase();
+    const p = document.getElementById("login-password")?.value;
+    if (e && p) await signInWithEmailAndPassword(auth, e, p).catch(() => {});
+  });
+  const origSet = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function (key, value) {
+    origSet(key, value);
+    if (key !== "muralhub_local_state_v1" || syncing || value === lastJson || !auth.currentUser) return;
+    try {
+      const prev = lastJson ? JSON.parse(lastJson) : {};
+      const curr = JSON.parse(value);
+      lastJson = value;
+      const uid = auth.currentUser.uid;
+
+      const me = (curr.users || []).find((u) => u.id === curr.currentUserId);
+      if (me) {
+        const { passwordHash, ...safe } = me;
+        setDoc(doc(db, "users", uid), { ...safe, authUid: uid }, { merge: true }).catch(() => {});
+      }
+
+      (curr.posts || []).forEach((p) => {
+        if (p.authorId === curr.currentUserId) setDoc(doc(db, "posts", p.id), { ...p, authorUid: uid }, { merge: true }).catch(() => {});
+      });
+      (prev.posts || []).forEach((oldP) => {
+        if (oldP.authorId === curr.currentUserId && !(curr.posts || []).some((np) => np.id === oldP.id)) deleteDoc(doc(db, "posts", oldP.id)).catch(() => {});
+      });
+
+      Object.entries(curr.messagesByChat || {}).forEach(([chatKey, msgs]) => {
+        (msgs || []).forEach((m) => {
+          if (m.senderId === curr.currentUserId && !m._synced) {
+            const recId = chatKey.split("__").find((id) => id !== m.senderId);
+            const rec = (curr.users || []).find((u) => u.id === recId);
+            if (rec?.authUid) {
+              m._synced = true;
+              setDoc(doc(db, "mensagens", m.id), { ...m, chatKey, fromUid: uid, toUid: rec.authUid }).catch(() => {});
+            }
+          }
+        });
+      });
+    } catch (e) {}
+  };
+
+  function applyCloud(patch) {
+    try {
+      const raw = localStorage.getItem("muralhub_local_state_v1");
+      const local = raw ? JSON.parse(raw) : {};
+      const next = { ...local };
+      if (patch.users) {
+        const merged = [...patch.users];
+        (local.users || []).forEach((lu) => { if (!merged.some((cu) => cu.usernameLower === lu.usernameLower)) merged.push(lu); });
+        next.users = merged;
+      }
+      if (patch.posts) next.posts = patch.posts;
+      if (patch.messagesByChat) next.messagesByChat = { ...(local.messagesByChat || {}), ...patch.messagesByChat };
+      const str = JSON.stringify(next);
+      if (str !== raw) {
+        syncing = true; lastJson = str;
+        origSet("muralhub_local_state_v1", str);
+        if (next.users) origSet("muralhub_saved_accounts_v1", JSON.stringify(next.users));
+        syncing = false;
+        const nav = document.querySelector(".js-nav-item.bg-brand-400");
+        if (next.currentUserId && nav) nav.click();
+      }
+    } catch (e) { syncing = false; }
+  }
+
+  onAuthStateChanged(auth, (fbUser) => {
+    if (!fbUser) return;
+    onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
+    onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
+    onSnapshot(collection(db, "mensagens"), (s) => {
+      const grouped = {};
+      s.docs.map((d) => d.data()).filter((m) => m.fromUid === fbUser.uid || m.toUid === fbUser.uid).forEach((m) => {
+        (grouped[m.chatKey] = grouped[m.chatKey] || []).push(m);
+      });
+      Object.values(grouped).forEach((a) => a.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
+      applyCloud({ messagesByChat: grouped });
+    });
   });
 </script>
 
