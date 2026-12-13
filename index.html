@@ -3433,10 +3433,11 @@
     } catch (e) { syncing = false; }
   }
 
+    onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
+  onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
+
   onAuthStateChanged(auth, (fbUser) => {
     if (!fbUser) return;
-    onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
-    onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
     onSnapshot(collection(db, "mensagens"), (s) => {
       const grouped = {};
       s.docs.map((d) => d.data()).filter((m) => m.fromUid === fbUser.uid || m.toUid === fbUser.uid).forEach((m) => {
