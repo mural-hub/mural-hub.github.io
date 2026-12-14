@@ -3815,7 +3815,8 @@ return;
           e.preventDefault();const t=ta.value.trim();if(!t)return;
           const s2=getSt();s2.messagesByChat=s2.messagesByChat||{};s2.messagesByChat[key]=s2.messagesByChat[key]||[];
           const obj={id:"msg_"+Date.now()+"_"+Math.random().toString(36).slice(2,6),senderId:me.id,toUserId:tg.id,chatKey:key,text:encMsg(t,key),createdAt:Date.now()};
-          s2.messagesByChat[key].push(obj);setSt(s2);if(window.__MH_SEND_DM)window.__MH_SEND_DM(obj,tg);ta.value="";openSafeChat();
+          s2.messagesByChat[key].push(obj);setSt(s2);if(window.__MH_SEND_DM)window.__MH_SEND_DM(obj,tg);ta.value="";openSafeChat();document.querySelectorAll("#mh-safe-chat textarea").forEach(el=>{el.value="";el.style.height="auto";el.focus();});
+
         };
         fm.append(ta,snd);rt.append(fm);
       }
@@ -4026,6 +4027,21 @@ origSet(key, value);
       if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
     });
   });
+</script>
+
+<script>
+document.addEventListener("submit", function(e) {
+  const ta = e.target.querySelector("textarea");
+  if (ta && e.target.closest("#mh-safe-chat")) {
+    setTimeout(() => {
+      document.querySelectorAll("#mh-safe-chat textarea").forEach(el => {
+        el.value = "";
+        el.style.height = "auto";
+        el.focus();
+      });
+    }, 30);
+  }
+}, true);
 </script>
 
 </body>
