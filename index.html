@@ -3313,9 +3313,23 @@
     }
   });
 
+    document.addEventListener("click", async (ev) => {
+    if (ev.target?.id === "confirm-lgpd-del") {
+      const fbUser = auth.currentUser;
+      localStorage.removeItem("muralhub_saved_accounts_v1");
+      if (fbUser) {
+        await deleteDoc(doc(db, "users", fbUser.uid)).catch(() => {});
+        await fbUser.delete().catch(() => {});
+      }
+    }
+  }, true);
+
   const origSet = localStorage.setItem.bind(localStorage);
   localStorage.setItem = function (key, value) {
-    origSet(key, value);
+
+   
+
+origSet(key, value);
     if (key !== "muralhub_local_state_v1" || syncing || value === lastJson || !auth.currentUser) return;
     try {
       const prev = lastJson ? JSON.parse(lastJson) : {};
