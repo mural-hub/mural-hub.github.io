@@ -3972,14 +3972,29 @@ origSet(key, value);
   onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
   onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
 
-    window.__MH_SEND_DM = (msgObj, target) => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-    setDoc(doc(db, "mensagens", msgObj.id), {
-      ...msgObj,
-      fromUid: uid,
-      toUid: target?.authUid || target?.id || ""
-    }).catch(() => {});
+     window.__MH_SEND_DM = async (msgObj, target) => {
+    try {
+      let fbUser = auth.currentUser;
+      const raw = localStorage.getItem("muralhub_local_state_v1");
+      const loc = raw ? JSON.parse(raw) : {};
+      const me = (loc.users || []).find((u) => u.id === loc.currentUserId);
+
+      if (!fbUser && me?.email && me?.password) {
+        const cred = await signInWithEmailAndPassword(auth, me.email.toLowerCase(), me.password).catch(() => null)
+          || await createUserWithEmailAndPassword(auth, me.email.toLowerCase(), me.password).catch(() => null);
+        fbUser = cred?.user || auth.currentUser;
+      }
+      if (!fbUser) return;
+      pushCurrentUserToCloud(fbUser.uid);
+
+      await setDoc(doc(db, "mensagens", msgObj.id), {
+        ...msgObj,
+        fromUid: fbUser.uid,
+        toUid: target?.authUid || target?.id || "",
+        fromUser: (me?.usernameLower || me?.username || "").toLowerCase(),
+        toUser: (target?.usernameLower || target?.username || "").toLowerCase()
+      });
+    } catch (e) {}
   };
 
   onAuthStateChanged(auth, (fbUser) => {
@@ -3989,14 +4004,23 @@ origSet(key, value);
       const raw = localStorage.getItem("muralhub_local_state_v1");
       const loc = raw ? JSON.parse(raw) : {};
       const myId = loc.currentUserId;
+      const me = (loc.users || []).find((u) => u.id === myId);
+      const myUname = (me?.usernameLower || me?.username || "").toLowerCase();
       const grouped = {};
+
       s.docs.map((d) => d.data()).filter((m) =>
         m.fromUid === fbUser.uid || m.toUid === fbUser.uid ||
-        m.senderId === myId || m.toUserId === myId ||
-        (m.chatKey && myId && m.chatKey.split("__").includes(myId))
+        (myId && (m.senderId === myId || m.toUserId === myId || (m.chatKey && m.chatKey.split("__").includes(myId)))) ||
+        (myUname && (m.fromUser === myUname || m.toUser === myUname))
       ).forEach((m) => {
-        (grouped[m.chatKey] = grouped[m.chatKey] || []).push(m);
+        const sender = (loc.users || []).find((u) => u.id === m.senderId || (u.usernameLower || u.username || "").toLowerCase() === m.fromUser);
+        const receiver = (loc.users || []).find((u) => u.id === m.toUserId || (u.usernameLower || u.username || "").toLowerCase() === m.toUser);
+        const realKey = (sender && receiver) ? [sender.id, receiver.id].sort().join("__") : m.chatKey;
+        if (!realKey) return;
+        const normalized = { ...m, senderId: sender ? sender.id : m.senderId, chatKey: realKey };
+        (grouped[realKey] = grouped[realKey] || []).push(normalized);
       });
+
       Object.values(grouped).forEach((a) => a.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
       applyCloud({ messagesByChat: grouped });
       if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
