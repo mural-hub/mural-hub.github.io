@@ -4266,6 +4266,37 @@ document.addEventListener("submit", function(e) {
 })();
 </script>
 
+<script>
+(function(){
+  setInterval(()=>{
+    const expNav=document.querySelector('.js-nav-item.bg-brand-400[data-nav="explore"]');
+    const box=document.getElementById("main-view-container");
+    if(!expNav||!box||box.querySelector("#mh-explore-search"))return;
+
+    const wrap=document.createElement("div");
+    wrap.id="mh-explore-search";
+    wrap.className="mb-4";
+
+    const inp=document.createElement("input");
+    inp.type="text";
+    inp.placeholder="🔍 Pesquisar @usuario ou nome...";
+    inp.className="mh-input w-full rounded-2xl px-4 py-3 text-xs bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border shadow-sm outline-none";
+
+    inp.oninput=()=>{
+      const q=inp.value.trim().toLowerCase().replace(/^@/,"");
+      const cards=Array.from(box.querySelectorAll("article, .mh-card, [data-user-card]"));
+      cards.forEach(c=>{
+        if(c.id==="mh-explore-search")return;
+        const txt=(c.textContent||"").toLowerCase();
+        c.style.display=!q||txt.includes(q)?"":"none";
+      });
+    };
+
+    wrap.append(inp);
+    box.prepend(wrap);
+  },400);
+})();
+</script>
 
 </body>
 </html>
