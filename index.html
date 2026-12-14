@@ -3379,6 +3379,334 @@
 })();
 </script>
 
+<script>
+(function(){
+  function addMobilePostBtn(){
+    if(document.getElementById("mh-mob-post"))return;
+    const b=document.createElement("button");
+    b.id="mh-mob-post";
+    b.type="button";
+    b.textContent="+";
+    b.title="Criar post no mural";
+    b.className="md:hidden fixed bottom-20 right-5 z-50 w-14 h-14 rounded-full bg-amber-400 text-slate-950 font-black text-3xl shadow-xl flex items-center justify-center active:scale-95 transition";
+    b.onclick=()=>{
+      const feedNav=document.querySelector('[data-nav="feed"]');
+      if(feedNav)feedNav.click();
+      setTimeout(()=>{
+        const box=document.querySelector("textarea, #post-caption, #post-text, [data-post-input]");
+        if(box){box.scrollIntoView({behavior:"smooth",block:"center"});box.focus();}
+        else window.scrollTo({top:0,behavior:"smooth"});
+      },120);
+    };
+    document.body.appendChild(b);
+  }
+  setInterval(()=>{
+    const logged=document.getElementById("app-shell")&&!document.getElementById("app-shell").classList.contains("hidden");
+    const btn=document.getElementById("mh-mob-post");
+    if(logged&&!btn)addMobilePostBtn();
+    if(!logged&&btn)btn.remove();
+  },800);
+})();
+</script>
+
+<script>
+(function(){
+  const S=window.__MH_SOC;if(!S)return;
+  S.dmKey=(a,b)=>[a,b].sort().join("__");
+  S.dmStatus=(st,me,other)=>{
+    S.defaultCfg(me);S.defaultCfg(other);
+    if(me.blockedUsers.includes(other.id)||other.blockedUsers.includes(me.id))return "blocked";
+    const key=S.dmKey(me.id,other.id);
+    if((st.messagesByChat&&st.messagesByChat[key]?.length>0)||(me.following||[]).includes(other.id)||!other.isPrivate)return "open";
+    if((other.dmRequests||[]).includes(me.id))return "sent";
+    if((me.dmRequests||[]).includes(other.id))return "incoming";
+    return "need_req";
+  };
+  S.reqDm=(tid)=>{
+    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId),other=(st.users||[]).find(u=>u.id===tid);
+    if(!me||!other)return;S.defaultCfg(other);
+    if(!other.dmRequests.includes(me.id))other.dmRequests.push(me.id);
+    S.pushNotif(st,tid,"dmReq","Pedido de mensagem","@"+me.username+" quer conversar com você.");
+    S.setSt(st);S.toast("Solicitação de conversa enviada!");if(window.renderDmUI)window.renderDmUI();
+  };
+  S.ansDm=(tid,ok)=>{
+    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId),other=(st.users||[]).find(u=>u.id===tid);
+    if(!me||!other)return;S.defaultCfg(me);
+    me.dmRequests=me.dmRequests.filter(x=>x!==tid);
+    if(ok){const k=S.dmKey(me.id,tid);st.messagesByChat=st.messagesByChat||{};st.messagesByChat[k]=st.messagesByChat[k]||[];st.messagesByChat[k].push({id:"msg_"+Date.now(),senderId:me.id,text:"Solicitação aceita! 👋",createdAt:Date.now()});S.activeDmId=tid;}
+    S.setSt(st);if(window.renderDmUI)window.renderDmUI();
+  };
+})();
+</script>
+
+<script>
+(function(){
+  const S=window.__MH_SOC;if(!S)return;
+  S.dmQuery="";
+  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+  window.renderDmUI=function(){
+    const box=document.getElementById("main-view-container");
+    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    if(!box||!me)return;
+    S.defaultCfg(me);
+    box.innerHTML="";
+    const grid=mk("div","grid grid-cols-1 md:grid-cols-12 gap-4 min-h-[72vh]");
+    const left=mk("div","md:col-span-5 mh-card p-4 bg-white dark:bg-darkbg-surface flex flex-col gap-3");
+    const inp=mk("input","mh-input w-full rounded-2xl px-4 py-2.5 text-sm bg-slate-100 dark:bg-darkbg-elevated");
+    inp.placeholder="🔍 Pesquisar @usuario ou nome...";
+    inp.value=S.dmQuery;
+    inp.oninput=(e)=>{S.dmQuery=e.target.value;renderDmUI();const el=box.querySelector("input");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}};
+    left.append(inp);
+    const reqs=(me.dmRequests||[]).map(id=>(st.users||[]).find(u=>u.id===id)).filter(Boolean);
+    if(reqs.length){
+      left.append(mk("div","text-[11px] font-extrabold uppercase text-amber-600","Solicitações ("+reqs.length+")"));
+      reqs.forEach(u=>{
+        const r=mk("div","flex items-center justify-between p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20");
+        r.append(mk("span","text-xs font-bold","@"+u.username));
+        const bts=mk("div","flex gap-1.5");
+        const ok=mk("button","px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-bold","Aceitar");ok.onclick=()=>S.ansDm(u.id,true);
+        const no=mk("button","px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-bold","Recusar");no.onclick=()=>S.ansDm(u.id,false);
+        bts.append(ok,no);r.append(bts);left.append(r);
+      });
+    }
+    const q=S.dmQuery.trim().toLowerCase();
+    const others=(st.users||[]).filter(u=>u.id!==me.id&&(!q||(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q)));
+    left.append(mk("div","text-[11px] font-extrabold uppercase text-slate-400",q?"Resultados da busca":"Pessoas & Conversas"));
+    const list=mk("div","space-y-1.5 overflow-y-auto max-h-96");
+    others.forEach(u=>{
+      const status=S.dmStatus(st,me,u);
+      const row=mk("button","w-full flex items-center justify-between p-2.5 rounded-2xl text-left transition "+(S.activeDmId===u.id?"bg-amber-400/20 border border-amber-400":"hover:bg-slate-100 dark:hover:bg-darkbg-elevated"));
+      row.onclick=()=>{S.activeDmId=u.id;renderDmUI();};
+      const info=mk("div","flex items-center gap-2.5");
+      const av=mk("img","w-9 h-9 rounded-xl object-cover");av.src=u.avatarUrl||"";
+      const tx=mk("div");
+      tx.append(mk("div","text-xs font-bold",u.displayName||u.username),mk("div","text-[11px] text-slate-400","@"+u.username+(u.isPrivate?" 🔒":"")));
+      info.append(av,tx);row.append(info);
+      if(status==="need_req")row.append(mk("span","text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700","Privado"));
+      list.append(row);
+    });
+    left.append(list);grid.append(left);
+    const right=mk("div","md:col-span-7 mh-card p-4 bg-white dark:bg-darkbg-surface flex flex-col justify-between min-h-[55vh]");
+    const target=(st.users||[]).find(u=>u.id===S.activeDmId);
+    if(!target){right.append(mk("div","m-auto text-center text-xs text-slate-400","Pesquise um @ na lupa ao lado para iniciar uma conversa privada."));grid.append(right);box.append(grid);return;}
+    const status=S.dmStatus(st,me,target);
+    const hdr=mk("div","flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800");
+    hdr.append(mk("div","text-sm font-extrabold",target.displayName+" (@"+target.username+")"));
+    right.append(hdr);
+    if(status==="need_req"){
+      const p=mk("div","m-auto text-center space-y-3 p-4");
+      p.append(mk("p","text-xs text-slate-400","Esta conta é privada. Envie um pedido para conversar."));
+      const b=mk("button","mh-btn px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Solicitar conversa");
+      b.onclick=()=>S.reqDm(target.id);p.append(b);right.append(p);
+    }else if(status==="sent"){
+      right.append(mk("div","m-auto text-xs text-amber-500 font-bold","Aguardando @"+target.username+" aceitar seu pedido..."));
+    }else if(status==="incoming"){
+      const p=mk("div","m-auto text-center space-y-3");
+      p.append(mk("p","text-xs","@"+target.username+" quer conversar com você."));
+      const ok=mk("button","px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold mr-2","Aceitar");ok.onclick=()=>S.ansDm(target.id,true);
+      const no=mk("button","px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold","Recusar");no.onclick=()=>S.ansDm(target.id,false);
+      p.append(ok,no);right.append(p);
+    }else if(status==="blocked"){
+      right.append(mk("div","m-auto text-xs text-rose-500 font-bold","Conversa indisponível."));
+    }else{
+      const key=S.dmKey(me.id,target.id);
+      const msgs=(st.messagesByChat&&st.messagesByChat[key])||[];
+      const area=mk("div","flex-1 overflow-y-auto space-y-2 py-3 max-h-80");
+      msgs.forEach(m=>{
+        const mine=m.senderId===me.id;
+        const b=mk("div","max-w-[78%] px-3.5 py-2 rounded-2xl text-xs "+(mine?"ml-auto bg-amber-400 text-slate-950 font-medium":"bg-slate-100 dark:bg-darkbg-elevated"),m.text);
+        area.append(b);
+      });
+      right.append(area);
+      const form=mk("form","flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800");
+      const mInp=mk("input","mh-input flex-1 rounded-2xl px-4 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");mInp.placeholder="Escreva uma mensagem privada...";
+      const snd=mk("button","mh-btn px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Enviar");snd.type="submit";
+      form.onsubmit=(e)=>{
+        e.preventDefault();const t=mInp.value.trim();if(!t)return;
+        const s2=S.getSt();s2.messagesByChat=s2.messagesByChat||{};s2.messagesByChat[key]=s2.messagesByChat[key]||[];
+        s2.messagesByChat[key].push({id:"msg_"+Date.now(),senderId:me.id,text:t,createdAt:Date.now()});
+        S.setSt(s2);renderDmUI();
+      };
+      form.append(mInp,snd);right.append(form);
+    }
+    grid.append(right);box.append(grid);
+  };
+  document.addEventListener("click",(e)=>{
+    const nav=e.target.closest(".js-nav-item");
+    if(nav&&nav.getAttribute("data-nav")==="messages")setTimeout(()=>window.renderDmUI(),40);
+  });
+})();
+</script>
+
+<script>
+(function(){
+  const S=window.__MH_SOC;if(!S)return;
+  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+  S.cfgMk=mk;
+  S.cfgField=(label,val,type="text",ph="")=>{
+    const w=mk("div","space-y-1");
+    w.append(mk("label","block text-[11px] font-bold uppercase text-slate-400",label));
+    const i=mk(type==="textarea"?"textarea":"input","mh-input w-full rounded-2xl px-3.5 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");
+    if(type!=="textarea")i.type=type;else i.rows=3;
+    i.value=val||"";i.placeholder=ph;w.append(i);
+    return{w,i};
+  };
+  S.cfgToggle=(label,checked,onChange)=>{
+    const r=mk("label","flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-darkbg-elevated cursor-pointer");
+    r.append(mk("span","text-xs font-semibold",label));
+    const c=mk("input","w-4 h-4 accent-amber-400");c.type="checkbox";c.checked=Boolean(checked);
+    c.onchange=()=>onChange(c.checked);r.append(c);return r;
+  };
+  window.renderSettingsUI=function(){
+    const box=document.getElementById("main-view-container");
+    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    if(!box||!me)return;
+    S.defaultCfg(me);box.innerHTML="";
+    const wrap=mk("div","mh-card p-5 bg-white dark:bg-darkbg-surface space-y-5");
+    wrap.append(mk("h2","text-lg font-extrabold","Configurações do MuralHub"));
+    const tabs=[["conta","Conta"],["priv","Privacidade & Perfil"],["posts","Publicações"],["chat","Mensagens"],["notif","Notificações"],["sup","Suporte"]];
+    const bar=mk("div","flex flex-wrap gap-1.5 pb-3 border-b border-slate-200 dark:border-slate-800");
+    tabs.forEach(([id,lb])=>{
+      const b=mk("button","px-3 py-1.5 rounded-xl text-xs font-bold transition "+(S.cfgTab===id?"bg-amber-400 text-slate-950":"bg-slate-100 dark:bg-darkbg-elevated"),lb);
+      b.onclick=()=>{S.cfgTab=id;renderSettingsUI();};bar.append(b);
+    });
+    wrap.append(bar);
+    const body=mk("div","space-y-4");
+    if(S.cfgTab==="conta"&&S.drawCfgConta)S.drawCfgConta(body,st,me);
+    else if(S.cfgTab==="priv"&&S.drawCfgPriv)S.drawCfgPriv(body,st,me);
+    else if(S.cfgTab==="posts"&&S.drawCfgPosts)S.drawCfgPosts(body,st,me);
+    else if(S.cfgTab==="chat"&&S.drawCfgChat)S.drawCfgChat(body,st,me);
+    else if(S.cfgTab==="notif"&&S.drawCfgNotif)S.drawCfgNotif(body,st,me);
+    else if(S.cfgTab==="sup"){
+      const card=mk("div","p-4 rounded-2xl bg-amber-400/10 border border-amber-400/30 space-y-3");
+      card.append(mk("div","text-sm font-extrabold","Central de Suporte MuralHub"),mk("p","text-xs text-slate-500 dark:text-slate-300","Precisa de ajuda, quer enviar sugestões ou reportar algum problema? Fale direto com nossa equipe pelo e-mail oficial:"));
+      const mail=mk("div","p-3 rounded-xl bg-white dark:bg-darkbg-elevated font-mono text-xs font-bold select-all","contato.muralgram@gmail.com");
+      const cp=mk("button","mh-btn px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold","Copiar e-mail de suporte");
+      cp.onclick=()=>{navigator.clipboard?.writeText("contato.muralgram@gmail.com");S.toast("E-mail copiado!");};
+      card.append(mail,cp);body.append(card);
+    }
+    wrap.append(body);box.append(wrap);
+  };
+  document.addEventListener("click",(e)=>{
+    const nav=e.target.closest(".js-nav-item");
+    if(nav&&nav.getAttribute("data-nav")==="settings")setTimeout(()=>window.renderSettingsUI(),40);
+  });
+})();
+</script>
+
+<script>
+(function(){
+  const S=window.__MH_SOC;if(!S)return;
+  S.drawCfgConta=function(body,st,me){
+    const mk=S.cfgMk;
+    const fName=S.cfgField("Nome de exibição",me.displayName);
+    const fUser=S.cfgField("Nome de usuário (@)",me.username);
+    const fAv=S.cfgField("Foto de perfil (URL ou Base64)",me.avatarUrl,"text","https://...");
+    const fBio=S.cfgField("Biografia (emojis e @menções liberados; links bloqueados)",me.bio,"textarea","Conte sobre você...");
+    const fPron=S.cfgField("Pronomes na biografia",me.pronouns,"text","ele/dele, ela/dela, elu/delu");
+    const fMail=S.cfgField("E-mail da conta",me.email,"email");
+    const fPass=S.cfgField("Nova senha (direto, sem verificação)",me.password,"password","Mínimo 6 caracteres");
+    const wGen=mk("div","space-y-1");wGen.append(mk("label","block text-[11px] font-bold uppercase text-slate-400","Gênero"));
+    const sGen=mk("select","mh-input w-full rounded-2xl px-3.5 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");
+    [["masculino","Masculino"],["feminino","Feminino"],["nao_dizer","Prefiro não dizer"]].forEach(([v,t])=>{const o=mk("option","",t);o.value=v;if(me.gender===v)o.selected=true;sGen.append(o);});
+    wGen.append(sGen);
+    const wLang=mk("div","space-y-1");wLang.append(mk("label","block text-[11px] font-bold uppercase text-slate-400","Idioma da conta"));
+    const sLang=mk("select","mh-input w-full rounded-2xl px-3.5 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");
+    [["pt-BR","Português (Brasil)"],["en","English"],["es","Español"]].forEach(([v,t])=>{const o=mk("option","",t);o.value=v;if((me.lang||"pt-BR")===v)o.selected=true;sLang.append(o);});
+    wLang.append(sLang);
+    const created=me.createdAt?new Date(me.createdAt).toLocaleDateString("pt-BR"):"Hoje";
+    body.append(mk("div","text-xs text-slate-400 font-semibold","Conta criada em: "+created),fName.w,fUser.w,fAv.w,fBio.w,fPron.w,wGen,wLang,fMail.w,fPass.w);
+    const save=mk("button","mh-btn px-5 py-2.5 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Salvar alterações da conta");
+    save.onclick=()=>{
+      if(S.hasLink(fBio.i.value))return S.toast("Links não são permitidos na biografia!",false);
+      const nu=fUser.i.value.trim().toLowerCase().replace(/[^a-z0-9._]/g,"");
+      if(nu.length<3)return S.toast("O @ precisa ter pelo menos 3 caracteres.",false);
+      if((st.users||[]).some(u=>u.id!==me.id&&(u.usernameLower||u.username||"").toLowerCase()===nu))return S.toast("Esse @ já está em uso!",false);
+      me.displayName=fName.i.value.trim()||me.displayName;me.username=nu;me.usernameLower=nu;
+      me.avatarUrl=fAv.i.value.trim()||me.avatarUrl;me.bio=fBio.i.value.trim();me.pronouns=fPron.i.value.trim();
+      me.gender=sGen.value;me.lang=sLang.value;me.email=fMail.i.value.trim()||me.email;
+      if(fPass.i.value.length>=6)me.password=fPass.i.value;
+      S.setSt(st);S.toast("Dados da conta atualizados!");
+    };
+    body.append(save);
+  };
+  S.drawCfgPriv=function(body,st,me){
+    const mk=S.cfgMk;
+    body.append(
+      S.cfgToggle("Conta Privada (exige aprovação para novos seguidores)",me.isPrivate,v=>{me.isPrivate=v;S.setSt(st);S.toast(v?"Conta agora é Privada":"Conta agora é Pública");}),
+      S.cfgToggle("Ocultar contagem e lista de seguidores",me.hideFollowers,v=>{me.hideFollowers=v;S.setSt(st);}),
+      S.cfgToggle("Ocultar contagem e lista de seguindo",me.hideFollowing,v=>{me.hideFollowing=v;S.setSt(st);}),
+      S.cfgToggle("Ocultar curtidas publicamente",me.hideLikes,v=>{me.hideLikes=v;S.setSt(st);})
+    );
+    const reqs=(me.followRequests||[]).map(id=>(st.users||[]).find(u=>u.id===id)).filter(Boolean);
+    body.append(mk("div","text-xs font-extrabold uppercase text-slate-400 pt-2","Solicitações para seguir ("+reqs.length+")"));
+    if(!reqs.length)body.append(mk("div","text-xs text-slate-400","Nenhuma solicitação pendente."));
+    reqs.forEach(u=>{
+      const r=mk("div","flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-darkbg-elevated");
+      r.append(mk("span","text-xs font-bold","@"+u.username));
+      const bts=mk("div","flex gap-2");
+      const ok=mk("button","px-3 py-1 rounded-xl bg-emerald-600 text-white text-xs font-bold","Aprovar");
+      ok.onclick=()=>{me.followRequests=me.followRequests.filter(x=>x!==u.id);S.defaultCfg(u);if(!u.following.includes(me.id))u.following.push(me.id);S.pushNotif(st,u.id,"followAccepted","Solicitação aceita","@"+me.username+" aceitou seu pedido para seguir.");S.setSt(st);renderSettingsUI();};
+      const no=mk("button","px-3 py-1 rounded-xl bg-rose-600 text-white text-xs font-bold","Recusar");
+      no.onclick=()=>{me.followRequests=me.followRequests.filter(x=>x!==u.id);S.setSt(st);renderSettingsUI();};
+      bts.append(ok,no);r.append(bts);body.append(r);
+    });
+  };
+})();
+</script>
+
+<script>
+(function(){
+  const S=window.__MH_SOC;if(!S)return;
+  S.drawCfgPosts=function(body,st,me){
+    const mk=S.cfgMk;
+    const w=mk("div","space-y-1");w.append(mk("label","block text-[11px] font-bold uppercase text-slate-400","Quem pode comentar nas suas publicações"));
+    const sel=mk("select","mh-input w-full rounded-2xl px-3.5 py-2.5 text-xs bg-slate-100 dark:bg-darkbg-elevated");
+    [["all","Permitir comentários de todos"],["followers","Permitir comentários somente de seguidores"]].forEach(([v,t])=>{const o=mk("option","",t);o.value=v;if(me.commentPerm===v)o.selected=true;sel.append(o);});
+    sel.onchange=()=>{me.commentPerm=sel.value;S.setSt(st);S.toast("Permissão de comentários salva!");};
+    w.append(sel);body.append(w);
+  };
+  S.drawCfgChat=function(body,st,me){
+    const mk=S.cfgMk;
+    body.append(
+      S.cfgToggle("Permitir mensagens de seguidores",me.dmFromFollowers,v=>{me.dmFromFollowers=v;S.setSt(st);}),
+      S.cfgToggle("Permitir mensagens de pessoas que não seguem você",me.dmFromNonFollowers,v=>{me.dmFromNonFollowers=v;S.setSt(st);}),
+      S.cfgToggle("Mostrar status online (bolinha verde/vermelha no perfil)",me.showOnline,v=>{me.showOnline=v;S.setSt(st);})
+    );
+    const blkBox=mk("div","pt-2 space-y-2");blkBox.append(mk("div","text-xs font-extrabold uppercase text-slate-400","Bloquear ou desbloquear usuários"));
+    const row=mk("div","flex gap-2");
+    const inp=mk("input","mh-input flex-1 rounded-2xl px-3.5 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");inp.placeholder="Digite o @ para bloquear...";
+    const btn=mk("button","px-4 py-2 rounded-2xl bg-rose-600 text-white text-xs font-bold","Bloquear");
+    btn.onclick=()=>{
+      const un=inp.value.trim().toLowerCase().replace(/^@/,"");
+      const u=(st.users||[]).find(x=>(x.usernameLower||x.username||"").toLowerCase()===un);
+      if(!u||u.id===me.id)return S.toast("Usuário não encontrado.",false);
+      if(!me.blockedUsers.includes(u.id))me.blockedUsers.push(u.id);
+      S.setSt(st);S.toast("@"+u.username+" bloqueado.");renderSettingsUI();
+    };
+    row.append(inp,btn);blkBox.append(row);
+    (me.blockedUsers||[]).map(id=>(st.users||[]).find(u=>u.id===id)).filter(Boolean).forEach(u=>{
+      const r=mk("div","flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-darkbg-elevated");
+      r.append(mk("span","text-xs font-bold","@"+u.username));
+      const ub=mk("button","px-3 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-xs font-bold","Desbloquear");
+      ub.onclick=()=>{me.blockedUsers=me.blockedUsers.filter(x=>x!==u.id);S.setSt(st);renderSettingsUI();};
+      r.append(ub);blkBox.append(r);
+    });
+    body.append(blkBox);
+  };
+  S.drawCfgNotif=function(body,st,me){
+    const items=[
+      ["likes","Curtidas nas publicações"],["comments","Comentários"],["replies","Respostas aos comentários"],
+      ["shares","Compartilhamentos"],["mentions","Menções (@)"],["tags","Marcações"],
+      ["newFollower","Novos seguidores"],["followReq","Solicitações para seguir"],["followAccepted","Solicitações aceitas"],
+      ["unfollow","Quando alguém deixa de seguir"],["dmNew","Novas mensagens"],["dmReq","Solicitações de mensagens"],
+      ["dmFollowing","Mensagens de pessoas que você segue"]
+    ];
+    items.forEach(([k,lb])=>body.append(S.cfgToggle(lb,me.notifPrefs[k],v=>{me.notifPrefs[k]=v;S.setSt(st);})));
+  };
+})();
+</script>
+
 <!-- CONEXAO BLINDADA MURALHUB -->
 <script type="module">
   const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
