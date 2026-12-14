@@ -3434,30 +3434,101 @@
 <script>
 (function(){
   const S=window.__MH_SOC;if(!S)return;
-  S.dmKey=(a,b)=>[a,b].sort().join("__");
-  S.dmStatus=(st,me,other)=>{
-    S.defaultCfg(me);S.defaultCfg(other);
-    if(me.blockedUsers.includes(other.id)||other.blockedUsers.includes(me.id))return "blocked";
-    const key=S.dmKey(me.id,other.id);
-    if((st.messagesByChat&&st.messagesByChat[key]?.length>0)||(me.following||[]).includes(other.id)||!other.isPrivate)return "open";
-    if((other.dmRequests||[]).includes(me.id))return "sent";
-    if((me.dmRequests||[]).includes(other.id))return "incoming";
-    return "need_req";
+  S.dmQuery="";
+  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+  window.renderDmUI=function(){
+    const box=document.getElementById("main-view-container");
+    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    if(!box||!me)return;
+    S.defaultCfg(me);
+    const prevInp=box.querySelector("form input"),draft=prevInp?prevInp.value:"";
+    box.innerHTML="";
+    const grid=mk("div","grid grid-cols-1 md:grid-cols-12 gap-4 min-h-[72vh]");
+    const left=mk("div","md:col-span-5 mh-card p-4 bg-white dark:bg-darkbg-surface flex flex-col gap-3");
+    const inp=mk("input","mh-input w-full rounded-2xl px-4 py-2.5 text-sm bg-slate-100 dark:bg-darkbg-elevated");
+    inp.placeholder="🔍 Pesquisar @usuario ou nome...";inp.value=S.dmQuery;
+    inp.oninput=(e)=>{S.dmQuery=e.target.value;renderDmUI();const el=box.querySelector("input");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}};
+    left.append(inp);
+    const reqs=(me.dmRequests||[]).map(id=>(st.users||[]).find(u=>u.id===id)).filter(Boolean);
+    if(reqs.length){
+      left.append(mk("div","text-[11px] font-extrabold uppercase text-amber-600","Solicitações ("+reqs.length+")"));
+      reqs.forEach(u=>{
+        const r=mk("div","flex items-center justify-between p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20");
+        r.append(mk("span","text-xs font-bold","@"+u.username));
+        const bts=mk("div","flex gap-1.5");
+        const ok=mk("button","px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-bold","Aceitar");ok.onclick=()=>S.ansDm(u.id,true);
+        const no=mk("button","px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-bold","Recusar");no.onclick=()=>S.ansDm(u.id,false);
+        bts.append(ok,no);r.append(bts);left.append(r);
+      });
+    }
+    const q=S.dmQuery.trim().toLowerCase();
+    const others=(st.users||[]).filter(u=>u.id!==me.id&&(!q||(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q)));
+    left.append(mk("div","text-[11px] font-extrabold uppercase text-slate-400",q?"Resultados da busca":"Pessoas & Conversas"));
+    const list=mk("div","space-y-1.5 overflow-y-auto max-h-96");
+    others.forEach(u=>{
+      const status=S.dmStatus(st,me,u);
+      const row=mk("button","w-full flex items-center justify-between p-2.5 rounded-2xl text-left transition "+(S.activeDmId===u.id?"bg-amber-400/20 border border-amber-400":"hover:bg-slate-100 dark:hover:bg-darkbg-elevated"));
+      row.onclick=()=>{S.activeDmId=u.id;renderDmUI();};
+      const info=mk("div","flex items-center gap-2.5");
+      const av=mk("img","w-9 h-9 rounded-xl object-cover");av.src=u.avatarUrl||"";
+      const tx=mk("div");
+      tx.append(mk("div","text-xs font-bold",u.displayName||u.username),mk("div","text-[11px] text-slate-400","@"+u.username+(u.isPrivate?" 🔒":"")));
+      info.append(av,tx);row.append(info);
+      if(status==="need_req")row.append(mk("span","text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700","Privado"));
+      list.append(row);
+    });
+    left.append(list);grid.append(left);
+    const right=mk("div","md:col-span-7 mh-card p-4 bg-white dark:bg-darkbg-surface flex flex-col justify-between min-h-[55vh]");
+    const target=(st.users||[]).find(u=>u.id===S.activeDmId);
+    if(!target){right.append(mk("div","m-auto text-center text-xs text-slate-400","Pesquise um @ na lupa ao lado para iniciar uma conversa privada."));grid.append(right);box.append(grid);return;}
+    const status=S.dmStatus(st,me,target);
+    const hdr=mk("div","flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800");
+    hdr.append(mk("div","text-sm font-extrabold",target.displayName+" (@"+target.username+")"),mk("span","text-[10px] text-emerald-500 font-bold","🔒 Chat Privado"));
+    right.append(hdr);
+    if(status==="need_req"){
+      const p=mk("div","m-auto text-center space-y-3 p-4");
+      p.append(mk("p","text-xs text-slate-400","Esta conta é privada. Envie um pedido para conversar."));
+      const b=mk("button","mh-btn px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Solicitar conversa");
+      b.onclick=()=>S.reqDm(target.id);p.append(b);right.append(p);
+    }else if(status==="sent"){
+      right.append(mk("div","m-auto text-xs text-amber-500 font-bold","Aguardando @"+target.username+" aceitar seu pedido..."));
+    }else if(status==="incoming"){
+      const p=mk("div","m-auto text-center space-y-3");
+      p.append(mk("p","text-xs","@"+target.username+" quer conversar com você."));
+      const ok=mk("button","px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold mr-2","Aceitar");ok.onclick=()=>S.ansDm(target.id,true);
+      const no=mk("button","px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold","Recusar");no.onclick=()=>S.ansDm(target.id,false);
+      p.append(ok,no);right.append(p);
+    }else if(status==="blocked"){
+      right.append(mk("div","m-auto text-xs text-rose-500 font-bold","Conversa indisponível."));
+    }else{
+      const key=S.dmKey(me.id,target.id);
+      const msgs=(st.messagesByChat&&st.messagesByChat[key])||[];
+      const area=mk("div","flex-1 overflow-y-auto flex flex-col gap-2 py-3 max-h-80 px-1");
+      msgs.forEach(m=>{
+        const mine=m.senderId===me.id;
+        const b=mk("div","max-w-[78%] w-fit h-auto break-words whitespace-pre-wrap px-3.5 py-2 rounded-2xl text-xs leading-relaxed shadow-sm "+(mine?"self-end ml-auto bg-amber-400 text-slate-950 font-medium":"self-start mr-auto bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white"),m.text);
+        area.append(b);
+      });
+      right.append(area);setTimeout(()=>{area.scrollTop=area.scrollHeight;},20);
+      const form=mk("form","flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800");
+      const mInp=mk("input","mh-input flex-1 rounded-2xl px-4 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");mInp.placeholder="Escreva uma mensagem privada...";mInp.value=draft;
+      const snd=mk("button","mh-btn px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Enviar");snd.type="submit";
+      form.onsubmit=(e)=>{
+        e.preventDefault();const t=mInp.value.trim();if(!t)return;
+        const s2=S.getSt();s2.messagesByChat=s2.messagesByChat||{};s2.messagesByChat[key]=s2.messagesByChat[key]||[];
+        const msgObj={id:"msg_"+Date.now()+"_"+Math.random().toString(36).slice(2,6),senderId:me.id,toUserId:target.id,chatKey:key,text:t,createdAt:Date.now()};
+        s2.messagesByChat[key].push(msgObj);
+        S.setSt(s2);if(window.__MH_SEND_DM)window.__MH_SEND_DM(msgObj,target);
+        renderDmUI();
+      };
+      form.append(mInp,snd);right.append(form);
+    }
+    grid.append(right);box.append(grid);
   };
-  S.reqDm=(tid)=>{
-    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId),other=(st.users||[]).find(u=>u.id===tid);
-    if(!me||!other)return;S.defaultCfg(other);
-    if(!other.dmRequests.includes(me.id))other.dmRequests.push(me.id);
-    S.pushNotif(st,tid,"dmReq","Pedido de mensagem","@"+me.username+" quer conversar com você.");
-    S.setSt(st);S.toast("Solicitação de conversa enviada!");if(window.renderDmUI)window.renderDmUI();
-  };
-  S.ansDm=(tid,ok)=>{
-    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId),other=(st.users||[]).find(u=>u.id===tid);
-    if(!me||!other)return;S.defaultCfg(me);
-    me.dmRequests=me.dmRequests.filter(x=>x!==tid);
-    if(ok){const k=S.dmKey(me.id,tid);st.messagesByChat=st.messagesByChat||{};st.messagesByChat[k]=st.messagesByChat[k]||[];st.messagesByChat[k].push({id:"msg_"+Date.now(),senderId:me.id,text:"Solicitação aceita! 👋",createdAt:Date.now()});S.activeDmId=tid;}
-    S.setSt(st);if(window.renderDmUI)window.renderDmUI();
-  };
+  document.addEventListener("click",(e)=>{
+    const nav=e.target.closest(".js-nav-item");
+    if(nav&&nav.getAttribute("data-nav")==="messages")setTimeout(()=>window.renderDmUI(),40);
+  });
 })();
 </script>
 
@@ -3889,16 +3960,34 @@ origSet(key, value);
   onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
   onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
 
+    window.__MH_SEND_DM = (msgObj, target) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    setDoc(doc(db, "mensagens", msgObj.id), {
+      ...msgObj,
+      fromUid: uid,
+      toUid: target?.authUid || target?.id || ""
+    }).catch(() => {});
+  };
+
   onAuthStateChanged(auth, (fbUser) => {
     if (!fbUser) return;
     pushCurrentUserToCloud(fbUser.uid);
     onSnapshot(collection(db, "mensagens"), (s) => {
+      const raw = localStorage.getItem("muralhub_local_state_v1");
+      const loc = raw ? JSON.parse(raw) : {};
+      const myId = loc.currentUserId;
       const grouped = {};
-      s.docs.map((d) => d.data()).filter((m) => m.fromUid === fbUser.uid || m.toUid === fbUser.uid).forEach((m) => {
+      s.docs.map((d) => d.data()).filter((m) =>
+        m.fromUid === fbUser.uid || m.toUid === fbUser.uid ||
+        m.senderId === myId || m.toUserId === myId ||
+        (m.chatKey && myId && m.chatKey.split("__").includes(myId))
+      ).forEach((m) => {
         (grouped[m.chatKey] = grouped[m.chatKey] || []).push(m);
       });
       Object.values(grouped).forEach((a) => a.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
       applyCloud({ messagesByChat: grouped });
+      if (window.__MH_SOC?.activeDmId && window.renderDmUI) window.renderDmUI();
     });
   });
 </script>
