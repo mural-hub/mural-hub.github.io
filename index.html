@@ -3532,104 +3532,6 @@
 })();
 </script>
 
-<script>
-(function(){
-  const S=window.__MH_SOC;if(!S)return;
-  S.dmQuery="";
-  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
-  window.renderDmUI=function(){
-    const box=document.getElementById("main-view-container");
-    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
-    if(!box||!me)return;
-    S.defaultCfg(me);
-    box.innerHTML="";
-    const grid=mk("div","grid grid-cols-1 md:grid-cols-12 gap-4 min-h-[72vh]");
-    const left=mk("div","md:col-span-5 mh-card p-4 bg-white dark:bg-darkbg-surface flex flex-col gap-3");
-    const inp=mk("input","mh-input w-full rounded-2xl px-4 py-2.5 text-sm bg-slate-100 dark:bg-darkbg-elevated");
-    inp.placeholder="🔍 Pesquisar @usuario ou nome...";
-    inp.value=S.dmQuery;
-    inp.oninput=(e)=>{S.dmQuery=e.target.value;renderDmUI();const el=box.querySelector("input");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}};
-    left.append(inp);
-    const reqs=(me.dmRequests||[]).map(id=>(st.users||[]).find(u=>u.id===id)).filter(Boolean);
-    if(reqs.length){
-      left.append(mk("div","text-[11px] font-extrabold uppercase text-amber-600","Solicitações ("+reqs.length+")"));
-      reqs.forEach(u=>{
-        const r=mk("div","flex items-center justify-between p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20");
-        r.append(mk("span","text-xs font-bold","@"+u.username));
-        const bts=mk("div","flex gap-1.5");
-        const ok=mk("button","px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-bold","Aceitar");ok.onclick=()=>S.ansDm(u.id,true);
-        const no=mk("button","px-2.5 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-bold","Recusar");no.onclick=()=>S.ansDm(u.id,false);
-        bts.append(ok,no);r.append(bts);left.append(r);
-      });
-    }
-    const q=S.dmQuery.trim().toLowerCase();
-    const others=(st.users||[]).filter(u=>u.id!==me.id&&(!q||(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q)));
-    left.append(mk("div","text-[11px] font-extrabold uppercase text-slate-400",q?"Resultados da busca":"Pessoas & Conversas"));
-    const list=mk("div","space-y-1.5 overflow-y-auto max-h-96");
-    others.forEach(u=>{
-      const status=S.dmStatus(st,me,u);
-      const row=mk("button","w-full flex items-center justify-between p-2.5 rounded-2xl text-left transition "+(S.activeDmId===u.id?"bg-amber-400/20 border border-amber-400":"hover:bg-slate-100 dark:hover:bg-darkbg-elevated"));
-      row.onclick=()=>{S.activeDmId=u.id;renderDmUI();};
-      const info=mk("div","flex items-center gap-2.5");
-      const av=mk("img","w-9 h-9 rounded-xl object-cover");av.src=u.avatarUrl||"";
-      const tx=mk("div");
-      tx.append(mk("div","text-xs font-bold",u.displayName||u.username),mk("div","text-[11px] text-slate-400","@"+u.username+(u.isPrivate?" 🔒":"")));
-      info.append(av,tx);row.append(info);
-      if(status==="need_req")row.append(mk("span","text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700","Privado"));
-      list.append(row);
-    });
-    left.append(list);grid.append(left);
-    const right=mk("div","md:col-span-7 mh-card p-4 bg-white dark:bg-darkbg-surface flex flex-col justify-between min-h-[55vh]");
-    const target=(st.users||[]).find(u=>u.id===S.activeDmId);
-    if(!target){right.append(mk("div","m-auto text-center text-xs text-slate-400","Pesquise um @ na lupa ao lado para iniciar uma conversa privada."));grid.append(right);box.append(grid);return;}
-    const status=S.dmStatus(st,me,target);
-    const hdr=mk("div","flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800");
-    hdr.append(mk("div","text-sm font-extrabold",target.displayName+" (@"+target.username+")"));
-    right.append(hdr);
-    if(status==="need_req"){
-      const p=mk("div","m-auto text-center space-y-3 p-4");
-      p.append(mk("p","text-xs text-slate-400","Esta conta é privada. Envie um pedido para conversar."));
-      const b=mk("button","mh-btn px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Solicitar conversa");
-      b.onclick=()=>S.reqDm(target.id);p.append(b);right.append(p);
-    }else if(status==="sent"){
-      right.append(mk("div","m-auto text-xs text-amber-500 font-bold","Aguardando @"+target.username+" aceitar seu pedido..."));
-    }else if(status==="incoming"){
-      const p=mk("div","m-auto text-center space-y-3");
-      p.append(mk("p","text-xs","@"+target.username+" quer conversar com você."));
-      const ok=mk("button","px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold mr-2","Aceitar");ok.onclick=()=>S.ansDm(target.id,true);
-      const no=mk("button","px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold","Recusar");no.onclick=()=>S.ansDm(target.id,false);
-      p.append(ok,no);right.append(p);
-    }else if(status==="blocked"){
-      right.append(mk("div","m-auto text-xs text-rose-500 font-bold","Conversa indisponível."));
-    }else{
-      const key=S.dmKey(me.id,target.id);
-      const msgs=(st.messagesByChat&&st.messagesByChat[key])||[];
-      const area=mk("div","flex-1 overflow-y-auto space-y-2 py-3 max-h-80");
-      msgs.forEach(m=>{
-        const mine=m.senderId===me.id;
-        const b=mk("div","max-w-[78%] px-3.5 py-2 rounded-2xl text-xs "+(mine?"ml-auto bg-amber-400 text-slate-950 font-medium":"bg-slate-100 dark:bg-darkbg-elevated"),m.text);
-        area.append(b);
-      });
-      right.append(area);
-      const form=mk("form","flex gap-2 pt-2 border-t border-slate-200 dark:border-slate-800");
-      const mInp=mk("input","mh-input flex-1 rounded-2xl px-4 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");mInp.placeholder="Escreva uma mensagem privada...";
-      const snd=mk("button","mh-btn px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Enviar");snd.type="submit";
-      form.onsubmit=(e)=>{
-        e.preventDefault();const t=mInp.value.trim();if(!t)return;
-        const s2=S.getSt();s2.messagesByChat=s2.messagesByChat||{};s2.messagesByChat[key]=s2.messagesByChat[key]||[];
-        s2.messagesByChat[key].push({id:"msg_"+Date.now(),senderId:me.id,text:t,createdAt:Date.now()});
-        S.setSt(s2);renderDmUI();
-      };
-      form.append(mInp,snd);right.append(form);
-    }
-    grid.append(right);box.append(grid);
-  };
-  document.addEventListener("click",(e)=>{
-    const nav=e.target.closest(".js-nav-item");
-    if(nav&&nav.getAttribute("data-nav")==="messages")setTimeout(()=>window.renderDmUI(),40);
-  });
-})();
-</script>
 
 <script>
 (function(){
@@ -3820,6 +3722,83 @@
 })();
 </script>
 
+<script>
+(function(){
+  const S=window.__MH_SOC;if(!S)return;
+  const salt="MH_E2EE_2026_KEY_",mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+  S.encMsg=(txt,key)=>{const k=salt+key,b=new TextEncoder().encode(txt),o=new Uint8Array(b.length);for(let i=0;i<b.length;i++)o[i]=b[i]^k.charCodeAt(i%k.length);return"enc:"+btoa(String.fromCharCode(...o));};
+  S.decMsg=(c,key)=>{if(!String(c||"").startsWith("enc:"))return c||"";try{const r=atob(c.slice(4)),k=salt+key,o=new Uint8Array(r.length);for(let i=0;i<r.length;i++)o[i]=r.charCodeAt(i)^k.charCodeAt(i%k.length);return new TextDecoder().decode(o);}catch(e){return"[Mensagem criptografada]";}};
+  S.dmQuery="";
+  window.openSafeChat=function(){
+    let ov=document.getElementById("mh-safe-chat");
+    const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);if(!me)return;
+    S.defaultCfg(me);const prevTa=ov?.querySelector("textarea"),draft=prevTa?prevTa.value:"";
+    if(!ov){ov=mk("div","fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 md:p-6");ov.id="mh-safe-chat";document.body.append(ov);}
+    ov.innerHTML="";
+    const sh=mk("div","w-full max-w-4xl h-[88vh] rounded-3xl bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden");
+    const bar=mk("div","flex items-center justify-between px-4 py-3 border-b border-slate-200 dark:border-slate-800");
+    bar.append(mk("div","font-extrabold text-sm","🔒 Mensagens Privadas (Criptografadas)"));
+    const cls=mk("button","px-3 py-1 rounded-xl bg-slate-100 dark:bg-darkbg-elevated text-xs font-extrabold","Fechar ✕");cls.onclick=()=>{ov.remove();S.activeDmId=null;};
+    bar.append(cls);sh.append(bar);
+    const gr=mk("div","flex-1 grid grid-cols-1 md:grid-cols-12 overflow-hidden");
+    const lf=mk("div","md:col-span-4 border-r border-slate-200 dark:border-slate-800 p-3 flex flex-col gap-2.5 overflow-y-auto");
+    const inp=mk("input","mh-input w-full rounded-2xl px-3.5 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated");
+    inp.placeholder="🔍 Pesquisar @usuario ou nome...";inp.value=S.dmQuery;
+    inp.oninput=(e)=>{S.dmQuery=e.target.value;openSafeChat();const el=ov.querySelector("input");if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}};
+    lf.append(inp);
+    (me.dmRequests||[]).map(id=>(st.users||[]).find(u=>u.id===id)).filter(Boolean).forEach(u=>{
+      const r=mk("div","flex items-center justify-between p-2 rounded-xl bg-amber-400/15 text-xs");r.append(mk("span","font-bold","@"+u.username));
+      const bts=mk("div","flex gap-1"),ok=mk("button","px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold","Aceitar"),no=mk("button","px-2 py-0.5 rounded-lg bg-rose-600 text-white font-bold","Recusar");
+      ok.onclick=()=>{S.ansDm(u.id,true);openSafeChat();};no.onclick=()=>{S.ansDm(u.id,false);openSafeChat();};bts.append(ok,no);r.append(bts);lf.append(r);
+    });
+    const q=S.dmQuery.trim().toLowerCase();
+    (st.users||[]).filter(u=>u.id!==me.id&&(!q||(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q))).forEach(u=>{
+      const row=mk("button","w-full flex items-center gap-2.5 p-2.5 rounded-2xl text-left "+(S.activeDmId===u.id?"bg-amber-400/20 border border-amber-400":"hover:bg-slate-100 dark:hover:bg-darkbg-elevated"));
+      row.onclick=()=>{S.activeDmId=u.id;openSafeChat();};
+      const av=mk("img","w-9 h-9 rounded-xl object-cover");av.src=u.avatarUrl||"";
+      const tx=mk("div");tx.append(mk("div","text-xs font-bold",u.displayName||u.username),mk("div","text-[11px] text-slate-400","@"+u.username+(u.isPrivate?" 🔒":"")));
+      row.append(av,tx);lf.append(row);
+    });
+    gr.append(lf);
+    const rt=mk("div","md:col-span-8 flex flex-col justify-between p-3 overflow-hidden"),tg=(st.users||[]).find(u=>u.id===S.activeDmId);
+    if(!tg){rt.append(mk("div","m-auto text-xs text-slate-400 text-center","Selecione um contato ou pesquise na lupa ao lado."));gr.append(rt);sh.append(gr);ov.append(sh);return;}
+    const stt=S.dmStatus(st,me,tg);
+    if(stt==="need_req"){
+      const p=mk("div","m-auto text-center space-y-2");p.append(mk("p","text-xs text-slate-400","Perfil privado. Envie um pedido para conversar."));
+      const b=mk("button","px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Solicitar conversa");b.onclick=()=>{S.reqDm(tg.id);openSafeChat();};p.append(b);rt.append(p);
+    }else if(stt==="sent"){rt.append(mk("div","m-auto text-xs text-amber-500 font-bold","Aguardando @"+tg.username+" aceitar..."));}
+    else if(stt==="blocked"){rt.append(mk("div","m-auto text-xs text-rose-500 font-bold","Conversa indisponível."));}
+    else{
+      const key=S.dmKey(me.id,tg.id),msgs=(st.messagesByChat&&st.messagesByChat[key])||[],area=mk("div","flex-1 overflow-y-auto flex flex-col gap-2 py-2 px-1");
+      msgs.forEach(m=>{
+        const mine=m.senderId===me.id,plain=S.decMsg(m.text,key);
+        area.append(mk("div","max-w-[78%] w-fit h-auto break-words whitespace-pre-wrap px-3.5 py-2 rounded-2xl text-xs leading-relaxed "+(mine?"self-end ml-auto bg-amber-400 text-slate-950 font-medium":"self-start mr-auto bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white"),plain));
+      });
+      rt.append(area);setTimeout(()=>{area.scrollTop=area.scrollHeight;},20);
+      const fm=mk("form","flex items-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800");
+      const ta=mk("textarea","mh-input flex-1 rounded-2xl px-3.5 py-2 text-xs bg-slate-100 dark:bg-darkbg-elevated resize-none max-h-36 overflow-y-auto");
+      ta.rows=1;ta.placeholder="Escreva uma mensagem privada...";ta.value=draft;
+      const grow=()=>{ta.style.height="auto";ta.style.height=Math.min(ta.scrollHeight,140)+"px";};ta.oninput=grow;setTimeout(grow,0);
+      const snd=mk("button","px-4 py-2 rounded-2xl bg-amber-400 text-slate-950 text-xs font-extrabold","Enviar");snd.type="submit";
+      fm.onsubmit=(e)=>{
+        e.preventDefault();const t=ta.value.trim();if(!t)return;
+        const s2=S.getSt();s2.messagesByChat=s2.messagesByChat||{};s2.messagesByChat[key]=s2.messagesByChat[key]||[];
+        const obj={id:"msg_"+Date.now()+"_"+Math.random().toString(36).slice(2,6),senderId:me.id,toUserId:tg.id,chatKey:key,text:S.encMsg(t,key),createdAt:Date.now()};
+        s2.messagesByChat[key].push(obj);S.setSt(s2);if(window.__MH_SEND_DM)window.__MH_SEND_DM(obj,tg);openSafeChat();
+      };
+      fm.append(ta,snd);rt.append(fm);
+    }
+    gr.append(rt);sh.append(gr);ov.append(sh);
+  };
+  setInterval(()=>{
+    const ok=document.getElementById("app-shell")&&!document.getElementById("app-shell").classList.contains("hidden");
+    let b=document.getElementById("mh-chat-fab");
+    if(ok&&!b){b=mk("button","fixed top-3 right-16 md:right-6 z-40 px-3.5 h-10 rounded-2xl bg-amber-400 text-slate-950 font-extrabold text-xs shadow-md flex items-center gap-1.5","💬 Chat");b.id="mh-chat-fab";b.type="button";b.onclick=()=>window.openSafeChat();document.body.append(b);}
+    if(!ok&&b)b.remove();
+  },700);
+})();
+</script>
+
 <!-- CONEXAO BLINDADA MURALHUB -->
 <script type="module">
   const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
@@ -3987,7 +3966,7 @@ origSet(key, value);
       });
       Object.values(grouped).forEach((a) => a.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
       applyCloud({ messagesByChat: grouped });
-      if (window.__MH_SOC?.activeDmId && window.renderDmUI) window.renderDmUI();
+      if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
     });
   });
 </script>
