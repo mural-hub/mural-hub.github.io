@@ -3381,31 +3381,53 @@
 
 <script>
 (function(){
-  function addMobilePostBtn(){
-    if(document.getElementById("mh-mob-post"))return;
-    const b=document.createElement("button");
-    b.id="mh-mob-post";
-    b.type="button";
-    b.textContent="+";
-    b.title="Criar post no mural";
-    b.className="md:hidden fixed bottom-20 right-5 z-50 w-14 h-14 rounded-full bg-amber-400 text-slate-950 font-black text-3xl shadow-xl flex items-center justify-center active:scale-95 transition";
-    b.onclick=()=>{
-      const feedNav=document.querySelector('[data-nav="feed"]');
-      if(feedNav)feedNav.click();
-      setTimeout(()=>{
-        const box=document.querySelector("textarea, #post-caption, #post-text, [data-post-input]");
-        if(box){box.scrollIntoView({behavior:"smooth",block:"center"});box.focus();}
-        else window.scrollTo({top:0,behavior:"smooth"});
-      },120);
+  const S=window.__MH_SOC;if(!S)return;
+  function openMobPostModal(){
+    if(document.getElementById("mh-mob-modal"))return;
+    const ov=document.createElement("div");
+    ov.id="mh-mob-modal";
+    ov.className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4";
+    const card=document.createElement("div");
+    card.className="w-full max-w-md rounded-3xl bg-white dark:bg-darkbg-surface p-5 space-y-3 shadow-2xl";
+    const top=document.createElement("div");
+    top.className="flex items-center justify-between";
+    top.innerHTML='<span class="font-extrabold text-sm">Criar post no mural</span>';
+    const cls=document.createElement("button");cls.type="button";cls.textContent="✕";cls.className="text-sm font-bold px-2 py-1";
+    cls.onclick=()=>ov.remove();top.append(cls);
+    const tx=document.createElement("textarea");
+    tx.rows=4;tx.placeholder="No que você está pensando?";
+    tx.className="mh-input w-full rounded-2xl p-3 text-xs bg-slate-100 dark:bg-darkbg-elevated";
+    const file=document.createElement("input");file.type="file";file.accept="image/*,video/*";file.className="text-xs";
+    const pub=document.createElement("button");pub.type="button";pub.textContent="Publicar no Mural";
+    pub.className="w-full py-2.5 rounded-2xl bg-amber-400 text-slate-950 font-extrabold text-xs";
+    pub.onclick=()=>{
+      const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+      if(!me)return;
+      const savePost=(media,mtype)=>{
+        if(!tx.value.trim()&&!media)return S.toast("Escreva algo ou escolha uma mídia.",false);
+        st.posts=st.posts||[];
+        st.posts.unshift({id:"post_"+Date.now(),authorId:me.id,caption:tx.value.trim(),mediaDataUrl:media||"",mediaType:mtype||"",likes:[],comments:[],createdAt:Date.now()});
+        S.setSt(st);ov.remove();S.toast("Publicado no mural!");
+        const nav=document.querySelector('.js-nav-item[data-nav="feed"]');if(nav)nav.click();
+      };
+      if(file.files&&file.files[0]){
+        const f=file.files[0],rd=new FileReader();
+        rd.onload=()=>savePost(rd.result,f.type.startsWith("video")?"video":"image");
+        rd.readAsDataURL(f);
+      }else savePost("","");
     };
-    document.body.appendChild(b);
+    card.append(top,tx,file,pub);ov.append(card);document.body.append(ov);
   }
   setInterval(()=>{
     const logged=document.getElementById("app-shell")&&!document.getElementById("app-shell").classList.contains("hidden");
-    const btn=document.getElementById("mh-mob-post");
-    if(logged&&!btn)addMobilePostBtn();
-    if(!logged&&btn)btn.remove();
-  },800);
+    let b=document.getElementById("mh-mob-post");
+    if(logged&&!b){
+      b=document.createElement("button");b.id="mh-mob-post";b.type="button";b.textContent="+";
+      b.className="md:hidden fixed bottom-20 right-5 z-40 w-14 h-14 rounded-full bg-amber-400 text-slate-950 font-black text-3xl shadow-xl flex items-center justify-center";
+      b.onclick=openMobPostModal;document.body.append(b);
+    }
+    if(!logged&&b)b.remove();
+  },700);
 })();
 </script>
 
@@ -3704,6 +3726,26 @@
     ];
     items.forEach(([k,lb])=>body.append(S.cfgToggle(lb,me.notifPrefs[k],v=>{me.notifPrefs[k]=v;S.setSt(st);})));
   };
+})();
+</script>
+
+<script>
+(function(){
+  setInterval(()=>{
+    const logged=document.getElementById("app-shell")&&!document.getElementById("app-shell").classList.contains("hidden");
+    let cfgBtn=document.getElementById("mh-mob-cfg");
+    if(logged&&!cfgBtn){
+      cfgBtn=document.createElement("button");
+      cfgBtn.id="mh-mob-cfg";
+      cfgBtn.type="button";
+      cfgBtn.textContent="⚙️";
+      cfgBtn.title="Configurações";
+      cfgBtn.className="md:hidden fixed top-3 right-4 z-40 w-10 h-10 rounded-2xl bg-white dark:bg-darkbg-elevated border border-slate-200 dark:border-slate-700 shadow-md flex items-center justify-center text-base";
+      cfgBtn.onclick=()=>{if(window.renderSettingsUI)window.renderSettingsUI();};
+      document.body.append(cfgBtn);
+    }
+    if(!logged&&cfgBtn)cfgBtn.remove();
+  },700);
 })();
 </script>
 
