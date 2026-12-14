@@ -4043,6 +4043,229 @@ document.addEventListener("submit", function(e) {
   }
 }, true);
 </script>
+<script>
+(function(){
+  const SK="muralhub_local_state_v1";
+  const getSt=()=>{try{return JSON.parse(localStorage.getItem(SK)||"{}");}catch(e){return{};}};
+  const setSt=(s)=>localStorage.setItem(SK,JSON.stringify(s));
+  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+
+  function attachComments(){
+    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    if(!me)return;
+    document.querySelectorAll("#main-view-container article, #main-view-container .mh-card").forEach((card,idx)=>{
+      if(card.dataset.mhCmtAttached)return;
+      const likeBtn=Array.from(card.querySelectorAll("button")).find(b=>/curtir|❤|💛|🤍|like/i.test(b.textContent||""));
+      if(!likeBtn)return;
+      card.dataset.mhCmtAttached="1";
+
+      const post=st.posts?.[idx];
+      if(!post)return;
+      post.comments=Array.isArray(post.comments)?post.comments:[];
+
+      const cmtBtn=mk("button","ml-2 px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold hover:opacity-80 transition","💬 "+post.comments.length);
+      cmtBtn.type="button";
+      likeBtn.insertAdjacentElement("afterend",cmtBtn);
+
+      const box=mk("div","hidden mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5");
+      const list=mk("div","space-y-2 max-h-52 overflow-y-auto");
+
+      const renderList=()=>{
+        const sNow=getSt(),pNow=(sNow.posts||[]).find(x=>x.id===post.id)||post;
+        const cmts=Array.isArray(pNow.comments)?pNow.comments:[];
+        cmtBtn.textContent="💬 "+cmts.length;
+        list.innerHTML="";
+        if(!cmts.length)list.append(mk("div","text-[11px] text-slate-400","Nenhum comentário ainda. Seja o primeiro!"));
+        cmts.forEach(c=>{
+          const au=(sNow.users||[]).find(u=>u.id===c.authorId);
+          const row=mk("div","p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs space-y-0.5");
+          const top=mk("div","flex items-center justify-between");
+          const who=mk("span","font-bold text-amber-600 dark:text-amber-400","@"+(au?.username||"usuario"));
+          top.append(who);
+          if(c.authorId===me.id||pNow.authorId===me.id){
+            const del=mk("button","text-[10px] text-rose-500 font-bold","Excluir");
+            del.type="button";
+            del.onclick=()=>{
+              const s2=getSt(),p2=(s2.posts||[]).find(x=>x.id===post.id);
+              if(p2){p2.comments=(p2.comments||[]).filter(x=>x.id!==c.id);setSt(s2);renderList();}
+            };
+            top.append(del);
+          }
+          row.append(top,mk("div","break-words whitespace-pre-wrap",c.text));
+          list.append(row);
+        });
+      };
+
+      const form=mk("form","flex gap-2");
+      const inp=mk("input","flex-1 rounded-xl px-3 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 outline-none");
+      inp.placeholder="Escreva um comentário...";
+      const snd=mk("button","px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold","Comentar");
+      snd.type="submit";
+
+      form.onsubmit=(e)=>{
+        e.preventDefault();
+        const txt=inp.value.trim();
+        if(!txt)return;
+        const s2=getSt(),p2=(s2.posts||[]).find(x=>x.id===post.id);
+        if(!p2)return;
+        p2.comments=Array.isArray(p2.comments)?p2.comments:[];
+        p2.comments.push({id:"cmt_"+Date.now(),authorId:me.id,text:txt,createdAt:Date.now()});
+        setSt(s2);
+        inp.value="";
+        renderList();
+      };
+
+      cmtBtn.onclick=()=>{
+        box.classList.toggle("hidden");
+        if(!box.classList.contains("hidden")){renderList();inp.focus();}
+      };
+
+      form.append(inp,snd);
+      box.append(list,form);
+      card.append(box);
+    });
+  }
+
+  setInterval(attachComments,600);
+})();
+</script>
+<script>
+(function(){
+  const SK="muralhub_local_state_v1";
+  const getSt=()=>{try{return JSON.parse(localStorage.getItem(SK)||"{}");}catch(e){return{};}};
+  const setSt=(s)=>localStorage.setItem(SK,JSON.stringify(s));
+  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+
+  function toggleFollowUser(targetId){
+    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    const tg=(st.users||[]).find(u=>u.id===targetId);
+    if(!me||!tg||me.id===tg.id)return;
+    me.following=Array.isArray(me.following)?me.following:[];
+    tg.followRequests=Array.isArray(tg.followRequests)?tg.followRequests:[];
+    const idx=me.following.indexOf(tg.id);
+    if(idx>=0){me.following.splice(idx,1);}
+    else if(tg.isPrivate){
+      if(!tg.followRequests.includes(me.id))tg.followRequests.push(me.id);
+    }else{me.following.push(tg.id);}
+    setSt(st);
+  }
+
+  window.openUserProfileModal=function(uid){
+    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    const u=(st.users||[]).find(x=>x.id===uid);
+    if(!me||!u)return;
+    let ov=document.getElementById("mh-user-prof-modal");
+    if(!ov){
+      ov=mk("div","fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 md:p-6");
+      ov.id="mh-user-prof-modal";
+      document.body.append(ov);
+    }
+    ov.innerHTML="";
+    const card=mk("div","w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl");
+    const top=mk("div","flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3");
+    top.append(mk("div","font-extrabold text-sm","@"+u.username+(u.isPrivate?" 🔒":"")));
+    const cls=mk("button","px-3 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold","Fechar ✕");
+    cls.type="button";cls.onclick=()=>ov.remove();top.append(cls);card.append(top);
+
+    const head=mk("div","flex items-center justify-between gap-3");
+    const left=mk("div","flex items-center gap-3");
+    const av=mk("img","w-14 h-14 rounded-2xl object-cover bg-slate-300");av.src=u.avatarUrl||"";
+    const info=mk("div");
+    info.append(mk("div","font-extrabold text-base",u.displayName||u.username));
+    if(u.pronouns)info.append(mk("div","text-[11px] text-amber-500 font-bold",u.pronouns));
+    left.append(av,info);head.append(left);
+
+    if(u.id!==me.id){
+      const isFol=(me.following||[]).includes(u.id);
+      const isReq=(u.followRequests||[]).includes(me.id);
+      const fBtn=mk("button","px-4 py-2 rounded-2xl text-xs font-extrabold transition "+(isFol?"bg-slate-200 dark:bg-slate-800":isReq?"bg-amber-500/20 text-amber-500":"bg-amber-400 text-slate-950"),isFol?"Seguindo":isReq?"Solicitado":"Seguir");
+      fBtn.type="button";
+      fBtn.onclick=()=>{toggleFollowUser(u.id);openUserProfileModal(u.id);};
+      head.append(fBtn);
+    }
+    card.append(head);
+
+    if(u.bio)card.append(mk("p","text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words",u.bio));
+
+    const userPosts=(st.posts||[]).filter(p=>p.authorId===u.id);
+    const followersCount=(st.users||[]).filter(x=>(x.following||[]).includes(u.id)).length;
+    const followingCount=(u.following||[]).length;
+
+    const stats=mk("div","grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-center");
+    const s1=mk("div");s1.append(mk("div","font-extrabold text-sm",String(userPosts.length)),mk("div","text-[11px] text-slate-400","Publicações"));
+    const s2=mk("div");s2.append(mk("div","font-extrabold text-sm",u.hideFollowers&&u.id!==me.id?"—":String(followersCount)),mk("div","text-[11px] text-slate-400","Seguidores"));
+    const s3=mk("div");s3.append(mk("div","font-extrabold text-sm",u.hideFollowing&&u.id!==me.id?"—":String(followingCount)),mk("div","text-[11px] text-slate-400","Seguindo"));
+    stats.append(s1,s2,s3);card.append(stats);
+
+    const canSee=!u.isPrivate||u.id===me.id||(me.following||[]).includes(u.id);
+    if(!canSee){
+      card.append(mk("div","p-6 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-800/40 rounded-2xl","🔒 Esta conta é privada. Siga para ver as publicações no mural."));
+    }else{
+      card.append(mk("div","text-xs font-extrabold uppercase text-slate-400 pt-1","Publicações no Mural ("+userPosts.length+")"));
+      if(!userPosts.length)card.append(mk("div","text-xs text-slate-400 py-3","Nenhuma publicação ainda."));
+      userPosts.forEach(p=>{
+        const pc=mk("div","p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 space-y-2");
+        if(p.caption)pc.append(mk("p","text-xs whitespace-pre-wrap break-words",p.caption));
+        if(p.mediaDataUrl){const im=mk("img","w-full max-h-64 object-cover rounded-xl");im.src=p.mediaDataUrl;pc.append(im);}
+        pc.append(mk("div","text-[11px] text-slate-400","💛 "+(p.likes||[]).length+" · 💬 "+(p.comments||[]).length));
+        card.append(pc);
+      });
+    }
+    ov.append(card);
+  };
+
+  setInterval(()=>{
+    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
+    if(!me)return;
+    document.querySelectorAll("#main-view-container article, #main-view-container .mh-card").forEach((card,idx)=>{
+      const post=st.posts?.[idx];
+      if(!post)return;
+      const au=(st.users||[]).find(u=>u.id===post.authorId);
+      if(!au)return;
+
+      if(!card.dataset.mhAuthorLink){
+        card.dataset.mhAuthorLink="1";
+        const hdr=card.firstElementChild;
+        if(hdr){
+          hdr.style.cursor="pointer";
+          hdr.onclick=(e)=>{if(!e.target.closest("button"))openUserProfileModal(au.id);};
+        }
+      }
+
+      if(au.id!==me.id){
+        let btn=card.querySelector(".mh-feed-follow-btn");
+        const isFol=(me.following||[]).includes(au.id);
+        const isReq=(au.followRequests||[]).includes(me.id);
+        if(!btn){
+          btn=mk("button","mh-feed-follow-btn ml-auto px-3 py-1 rounded-xl text-[11px] font-extrabold transition");
+          btn.type="button";
+          btn.onclick=(e)=>{e.stopPropagation();toggleFollowUser(au.id);};
+          const hdr=card.firstElementChild;
+          if(hdr)hdr.append(btn);
+        }
+        btn.textContent=isFol?"Seguindo":isReq?"Solicitado":"Seguir";
+        btn.className="mh-feed-follow-btn ml-auto px-3 py-1 rounded-xl text-[11px] font-extrabold transition "+(isFol?"bg-slate-200 dark:bg-slate-800":isReq?"bg-amber-500/20 text-amber-500":"bg-amber-400 text-slate-950");
+      }
+    });
+
+    const profNav=document.querySelector('.js-nav-item.bg-brand-400[data-nav="profile"]');
+    const box=document.getElementById("main-view-container");
+    if(profNav && box && !box.querySelector("#mh-my-stats")){
+      const myPosts=(st.posts||[]).filter(p=>p.authorId===me.id).length;
+      const myFollowers=(st.users||[]).filter(x=>(x.following||[]).includes(me.id)).length;
+      const myFollowing=(me.following||[]).length;
+      const bar=mk("div","grid grid-cols-3 gap-2 p-3 mb-3 rounded-2xl bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border text-center shadow-sm");
+      bar.id="mh-my-stats";
+      const b1=mk("div");b1.append(mk("div","font-extrabold text-sm",String(myPosts)),mk("div","text-[11px] text-slate-400","Publicações"));
+      const b2=mk("div");b2.append(mk("div","font-extrabold text-sm",String(myFollowers)),mk("div","text-[11px] text-slate-400","Seguidores"));
+      const b3=mk("div");b3.append(mk("div","font-extrabold text-sm",String(myFollowing)),mk("div","text-[11px] text-slate-400","Seguindo"));
+      bar.append(b1,b2,b3);
+      box.prepend(bar);
+    }
+  },600);
+})();
+</script>
+
 
 </body>
 </html>
