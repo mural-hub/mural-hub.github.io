@@ -4268,35 +4268,60 @@ document.addEventListener("submit", function(e) {
 
 <script>
 (function(){
+  const SK="muralhub_local_state_v1";
+  const getSt=()=>{try{return JSON.parse(localStorage.getItem(SK)||"{}");}catch(e){return{};}};
+  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+
   setInterval(()=>{
     const expNav=document.querySelector('.js-nav-item.bg-brand-400[data-nav="explore"]');
     const box=document.getElementById("main-view-container");
-    if(!expNav||!box||box.querySelector("#mh-explore-search"))return;
+    if(!expNav||!box)return;
 
-    const wrap=document.createElement("div");
+    Array.from(box.children).forEach(ch=>{
+      if(ch.id!=="mh-explore-search")ch.style.display="none";
+    });
+
+    if(box.querySelector("#mh-explore-search"))return;
+
+    const wrap=mk("div","space-y-3");
     wrap.id="mh-explore-search";
-    wrap.className="mb-4";
 
-    const inp=document.createElement("input");
+    const inp=mk("input","mh-input w-full rounded-2xl px-4 py-3 text-xs bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border shadow-sm outline-none");
     inp.type="text";
-    inp.placeholder="🔍 Pesquisar @usuario ou nome...";
-    inp.className="mh-input w-full rounded-2xl px-4 py-3 text-xs bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border shadow-sm outline-none";
+    inp.placeholder="🔍 Pesquisar @usuario...";
+
+    const res=mk("div","space-y-2");
 
     inp.oninput=()=>{
       const q=inp.value.trim().toLowerCase().replace(/^@/,"");
-      const cards=Array.from(box.querySelectorAll("article, .mh-card, [data-user-card]"));
-      cards.forEach(c=>{
-        if(c.id==="mh-explore-search")return;
-        const txt=(c.textContent||"").toLowerCase();
-        c.style.display=!q||txt.includes(q)?"":"none";
+      res.innerHTML="";
+      if(!q)return;
+      const st=getSt();
+      const found=(st.users||[]).filter(u=>(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q));
+      if(!found.length){
+        res.append(mk("div","text-xs text-slate-400 text-center py-4","Nenhum usuário encontrado com esse @."));
+        return;
+      }
+      found.forEach(u=>{
+        const row=mk("button","w-full flex items-center justify-between p-3 rounded-2xl bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border hover:border-amber-400 transition text-left");
+        row.type="button";
+        row.onclick=()=>{if(window.openUserProfileModal)window.openUserProfileModal(u.id);};
+        const left=mk("div","flex items-center gap-3");
+        const av=mk("img","w-10 h-10 rounded-xl object-cover bg-slate-300");av.src=u.avatarUrl||"";
+        const tx=mk("div");
+        tx.append(mk("div","text-xs font-extrabold",u.displayName||u.username),mk("div","text-[11px] text-slate-400","@"+u.username+(u.isPrivate?" 🔒":"")));
+        left.append(av,tx);
+        row.append(left,mk("span","text-[11px] font-bold text-amber-500","Ver perfil →"));
+        res.append(row);
       });
     };
 
-    wrap.append(inp);
+    wrap.append(inp,res);
     box.prepend(wrap);
-  },400);
+  },300);
 })();
 </script>
+
 
 </body>
 </html>
