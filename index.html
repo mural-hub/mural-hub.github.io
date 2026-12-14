@@ -3729,6 +3729,10 @@
   S.encMsg=(txt,key)=>{const k=salt+key,b=new TextEncoder().encode(txt),o=new Uint8Array(b.length);for(let i=0;i<b.length;i++)o[i]=b[i]^k.charCodeAt(i%k.length);return"enc:"+btoa(String.fromCharCode(...o));};
   S.decMsg=(c,key)=>{if(!String(c||"").startsWith("enc:"))return c||"";try{const r=atob(c.slice(4)),k=salt+key,o=new Uint8Array(r.length);for(let i=0;i<r.length;i++)o[i]=r.charCodeAt(i)^k.charCodeAt(i%k.length);return new TextDecoder().decode(o);}catch(e){return"[Mensagem criptografada]";}};
   S.dmQuery="";
+  setInterval(()=>{
+    localStorage.removeItem("muralhub_saved_accounts_v1");
+    document.querySelectorAll("#saved-accounts-list, #saved-accounts-section, [data-saved-accounts]").forEach(el=>el.remove());
+  },400);
   window.openSafeChat=function(){
     let ov=document.getElementById("mh-safe-chat");
     const st=S.getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);if(!me)return;
@@ -3751,8 +3755,12 @@
       const bts=mk("div","flex gap-1"),ok=mk("button","px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold","Aceitar"),no=mk("button","px-2 py-0.5 rounded-lg bg-rose-600 text-white font-bold","Recusar");
       ok.onclick=()=>{S.ansDm(u.id,true);openSafeChat();};no.onclick=()=>{S.ansDm(u.id,false);openSafeChat();};bts.append(ok,no);r.append(bts);lf.append(r);
     });
-    const q=S.dmQuery.trim().toLowerCase();
-    (st.users||[]).filter(u=>u.id!==me.id&&(!q||(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q))).forEach(u=>{
+    const q=S.dmQuery.trim().toLowerCase(),chats=st.messagesByChat||{};
+    const allOthers=(st.users||[]).filter(u=>u.id!==me.id);
+    const listUsers=q?allOthers.filter(u=>(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q)):allOthers.filter(u=>(chats[S.dmKey(me.id,u.id)]||[]).length>0);
+    lf.append(mk("div","text-[11px] font-extrabold uppercase text-slate-400",q?"Resultados da busca":"Conversas recentes"));
+    if(!listUsers.length)lf.append(mk("div","text-[11px] text-slate-400 py-2",q?"Nenhum usuário encontrado.":"Nenhuma conversa ainda. Pesquise um @ na lupa acima!"));
+    listUsers.forEach(u=>{
       const row=mk("button","w-full flex items-center gap-2.5 p-2.5 rounded-2xl text-left "+(S.activeDmId===u.id?"bg-amber-400/20 border border-amber-400":"hover:bg-slate-100 dark:hover:bg-darkbg-elevated"));
       row.onclick=()=>{S.activeDmId=u.id;openSafeChat();};
       const av=mk("img","w-9 h-9 rounded-xl object-cover");av.src=u.avatarUrl||"";
@@ -3761,7 +3769,7 @@
     });
     gr.append(lf);
     const rt=mk("div","md:col-span-8 flex flex-col justify-between p-3 overflow-hidden"),tg=(st.users||[]).find(u=>u.id===S.activeDmId);
-    if(!tg){rt.append(mk("div","m-auto text-xs text-slate-400 text-center","Selecione um contato ou pesquise na lupa ao lado."));gr.append(rt);sh.append(gr);ov.append(sh);return;}
+    if(!tg){rt.append(mk("div","m-auto text-xs text-slate-400 text-center","Selecione uma conversa à esquerda ou pesquise um @ na lupa."));gr.append(rt);sh.append(gr);ov.append(sh);return;}
     const stt=S.dmStatus(st,me,tg);
     if(stt==="need_req"){
       const p=mk("div","m-auto text-center space-y-2");p.append(mk("p","text-xs text-slate-400","Perfil privado. Envie um pedido para conversar."));
@@ -3769,7 +3777,7 @@
     }else if(stt==="sent"){rt.append(mk("div","m-auto text-xs text-amber-500 font-bold","Aguardando @"+tg.username+" aceitar..."));}
     else if(stt==="blocked"){rt.append(mk("div","m-auto text-xs text-rose-500 font-bold","Conversa indisponível."));}
     else{
-      const key=S.dmKey(me.id,tg.id),msgs=(st.messagesByChat&&st.messagesByChat[key])||[],area=mk("div","flex-1 overflow-y-auto flex flex-col gap-2 py-2 px-1");
+      const key=S.dmKey(me.id,tg.id),msgs=chats[key]||[],area=mk("div","flex-1 overflow-y-auto flex flex-col gap-2 py-2 px-1");
       msgs.forEach(m=>{
         const mine=m.senderId===me.id,plain=S.decMsg(m.text,key);
         area.append(mk("div","max-w-[78%] w-fit h-auto break-words whitespace-pre-wrap px-3.5 py-2 rounded-2xl text-xs leading-relaxed "+(mine?"self-end ml-auto bg-amber-400 text-slate-950 font-medium":"self-start mr-auto bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white"),plain));
@@ -3790,12 +3798,12 @@
     }
     gr.append(rt);sh.append(gr);ov.append(sh);
   };
-  setInterval(()=>{
-    const ok=document.getElementById("app-shell")&&!document.getElementById("app-shell").classList.contains("hidden");
-    let b=document.getElementById("mh-chat-fab");
-    if(ok&&!b){b=mk("button","fixed top-3 right-16 md:right-6 z-40 px-3.5 h-10 rounded-2xl bg-amber-400 text-slate-950 font-extrabold text-xs shadow-md flex items-center gap-1.5","💬 Chat");b.id="mh-chat-fab";b.type="button";b.onclick=()=>window.openSafeChat();document.body.append(b);}
-    if(!ok&&b)b.remove();
-  },700);
+  document.addEventListener("click",(e)=>{
+    const btn=e.target.closest(".js-nav-item, button, a");
+    if(!btn)return;
+    const dn=(btn.getAttribute("data-nav")||"").toLowerCase(),tx=(btn.textContent||"").trim().toLowerCase();
+    if(dn==="messages"||dn==="chat"||tx==="mensagens"){e.preventDefault();e.stopPropagation();window.openSafeChat();}
+  },true);
 })();
 </script>
 
@@ -3900,7 +3908,7 @@ origSet(key, value);
       });
     } catch (e) {}
   }; 
-  function applyCloud(patch) {
+   function applyCloud(patch) {
     try {
       const raw = localStorage.getItem("muralhub_local_state_v1");
       const local = raw ? JSON.parse(raw) : {};
@@ -3918,11 +3926,11 @@ origSet(key, value);
       if (patch.posts) next.posts = patch.posts;
       if (patch.messagesByChat) next.messagesByChat = { ...(local.messagesByChat || {}), ...patch.messagesByChat };
 
+      localStorage.removeItem("muralhub_saved_accounts_v1");
       const str = JSON.stringify(next);
       if (str !== raw) {
         syncing = true; lastJson = str;
         origSet("muralhub_local_state_v1", str);
-        if (next.users) origSet("muralhub_saved_accounts_v1", JSON.stringify(next.users));
         syncing = false;
 
         if (!next.currentUserId && newUsersArrived && !sessionStorage.getItem("mh_synced_reload")) {
@@ -3930,11 +3938,11 @@ origSet(key, value);
           location.reload();
           return;
         }
-        const nav = document.querySelector(".js-nav-item.bg-brand-400");
-        if (next.currentUserId && nav) nav.click();
+        if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
       }
     } catch (e) { syncing = false; }
   }
+ 
 
   onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
   onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
