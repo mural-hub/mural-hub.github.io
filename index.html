@@ -3836,7 +3836,6 @@ return;
 <!-- CONEXAO BLINDADA MURALHUB -->
 <script type="module">
   const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
-
   const { initializeApp } = await import(BASE + "firebase-app.js");
   const { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, updatePassword } = await import(BASE + "firebase-auth.js");
   const { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot, getDocs } = await import(BASE + "firebase-firestore.js");
@@ -3852,27 +3851,139 @@ return;
 
   const auth = getAuth(app);
   const db = getFirestore(app);
+  const SK = "muralhub_local_state_v1";
   let syncing = false, lastJson = "";
 
-  function pushCurrentUserToCloud(uid) {
+  function shrinkAvatar(dataUrl) {
+    return new Promise((resolve) => {
+      if (!dataUrl || !dataUrl.startsWith("data:image") || dataUrl.length < 85000) return resolve(dataUrl || "");
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        const max = 220;
+        let w = img.width, h = img.height;
+        if (w > h) { if (w > max) { h = Math.round(h * max / w); w = max; } }
+        else { if (h > max) { w = Math.round(w * max / h); h = max; } }
+        c.width = w; c.height = h;
+        c.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL("image/jpeg", 0.78));
+      };
+      img.onerror = () => resolve("");
+      img.src = dataUrl;
+    });
+  }
+
+  async function pushUser(uid, customUser, newPass) {
     try {
-      const raw = localStorage.getItem("muralhub_local_state_v1");
-      if (!raw) return;
-      const curr = JSON.parse(raw);
-      const me = (curr.users || []).find((u) => u.id === curr.currentUserId);
-      if (me) {
-        setDoc(doc(db, "users", uid), { ...me, authUid: uid }, { merge: true }).catch(() => {});
+      const raw = localStorage.getItem(SK);
+      const curr = raw ? JSON.parse(raw) : {};
+      const me = customUser || (curr.users || []).find((u) => u.id === curr.currentUserId);
+      if (!me || !uid) return;
+      if (newPass && newPass.length >= 6 && auth.currentUser) {
+        await updatePassword(auth.currentUser, newPass).catch(() => {});
       }
+      const smallAv = await shrinkAvatar(me.avatarUrl);
+      if (smallAv !== me.avatarUrl) {
+        me.avatarUrl = smallAv;
+        syncing = true;
+        origSet(SK, JSON.stringify(curr));
+        syncing = false;
+      }
+      const payload = { ...me, avatarUrl: smallAv, authUid: uid, updatedAt: Date.now() };
+      delete payload.password;
+      await setDoc(doc(db, "users", uid), payload, { merge: true });
     } catch (e) {}
   }
+
+  window.__MH_SAVE_PROFILE = async (u, pw) => {
+    let fb = auth.currentUser;
+    if (!fb && u?.email && u?.password) {
+      const c = await signInWithEmailAndPassword(auth, u.email.toLowerCase(), u.password).catch(() => null);
+      fb = c?.user || auth.currentUser;
+    }
+    if (fb) await pushUser(fb.uid, u, pw);
+  };
+
+  window.__MH_SEND_DM = async (msgObj, target) => {
+    try {
+      let fb = auth.currentUser;
+      const loc = JSON.parse(localStorage.getItem(SK) || "{}");
+      const me = (loc.users || []).find((u) => u.id === loc.currentUserId);
+      if (!fb && me?.email && me?.password) {
+        const c = await signInWithEmailAndPassword(auth, me.email.toLowerCase(), me.password).catch(() => null)
+          || await createUserWithEmailAndPassword(auth, me.email.toLowerCase(), me.password).catch(() => null);
+        fb = c?.user || auth.currentUser;
+      }
+      if (!fb) return;
+      await setDoc(doc(db, "mensagens", msgObj.id), {
+        ...msgObj, fromUid: fb.uid, toUid: target?.authUid || target?.id || "",
+        fromUser: (me?.usernameLower || me?.username || "").toLowerCase(),
+        toUser: (target?.usernameLower || target?.username || "").toLowerCase()
+      });
+    } catch (e) {}
+  };
+
+  function applyCloud(patch) {
+    try {
+      const raw = localStorage.getItem(SK);
+      const local = raw ? JSON.parse(raw) : {};
+      const next = { ...local };
+      if (patch.users) {
+        const map = new Map();
+        (local.users || []).forEach((u) => { const k = (u.usernameLower || u.username || u.id || "").toLowerCase(); if (k) map.set(k, u); });
+        patch.users.forEach((cu) => {
+          const k = (cu.usernameLower || cu.username || cu.id || "").toLowerCase();
+          if (!k) return;
+          const prev = map.get(k) || {};
+          map.set(k, { ...prev, ...cu, password: prev.password || cu.password || "" });
+        });
+        next.users = Array.from(map.values()).filter((u) => !u.isBanned && u.status !== "banned" && !u.deleted);
+        if (typeof store !== "undefined" && Array.isArray(store.users)) {
+          store.users.splice(0, store.users.length, ...next.users);
+        }
+      }
+      if (patch.posts) next.posts = patch.posts;
+      if (patch.messagesByChat) next.messagesByChat = { ...(local.messagesByChat || {}), ...patch.messagesByChat };
+      localStorage.removeItem("muralhub_saved_accounts_v1");
+
+      const str = JSON.stringify(next);
+      if (str !== raw) {
+        syncing = true; lastJson = str;
+        origSet(SK, str);
+        syncing = false;
+        if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
+      }
+      if (next.users) {
+        document.querySelectorAll("#admin-panel div, [data-admin-card], .mh-card").forEach((box) => {
+          if (/usu[áa]rios/i.test(box.textContent || "") && box.children.length <= 4) {
+            const n = Array.from(box.querySelectorAll("div, span, p, h2, h3")).find((el) => /^\d+$/.test((el.textContent || "").trim()));
+            if (n) n.textContent = String(next.users.length);
+          }
+        });
+      }
+    } catch (e) { syncing = false; }
+  }
+
+  const origSet = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function (key, value) {
+    origSet(key, value);
+    if (key !== SK || syncing || value === lastJson || !auth.currentUser) return;
+    try {
+      const curr = JSON.parse(value);
+      lastJson = value;
+      pushUser(auth.currentUser.uid);
+      (curr.posts || []).forEach((p) => {
+        if (p.authorId === curr.currentUserId) setDoc(doc(db, "posts", p.id), { ...p, authorUid: auth.currentUser.uid }, { merge: true }).catch(() => {});
+      });
+    } catch (e) {}
+  };
 
   document.getElementById("register-form")?.addEventListener("submit", async () => {
     const e = document.getElementById("reg-email")?.value?.trim().toLowerCase();
     const p = document.getElementById("reg-password")?.value;
     if (e && p?.length >= 6) {
-      let cred = await createUserWithEmailAndPassword(auth, e, p).catch(() => null);
-      if (!cred) cred = await signInWithEmailAndPassword(auth, e, p).catch(() => null);
-      if (cred?.user) setTimeout(() => pushCurrentUserToCloud(cred.user.uid), 300);
+      let c = await createUserWithEmailAndPassword(auth, e, p).catch(() => null) || await signInWithEmailAndPassword(auth, e, p).catch(() => null);
+      if (c?.user) setTimeout(() => pushUser(c.user.uid), 400);
     }
   });
 
@@ -3880,555 +3991,122 @@ return;
     const e = document.getElementById("login-email")?.value?.trim().toLowerCase();
     const p = document.getElementById("login-password")?.value;
     if (e && p) {
-      let cred = await signInWithEmailAndPassword(auth, e, p).catch(() => null);
-      if (!cred && p.length >= 6) {
-        cred = await createUserWithEmailAndPassword(auth, e, p).catch(() => null);
-      }
-      if (cred?.user) setTimeout(() => pushCurrentUserToCloud(cred.user.uid), 300);
+      let c = await signInWithEmailAndPassword(auth, e, p).catch(() => null) || (p.length >= 6 ? await createUserWithEmailAndPassword(auth, e, p).catch(() => null) : null);
+      if (c?.user) setTimeout(() => pushUser(c.user.uid), 400);
     }
   });
 
-    document.addEventListener("click", async (ev) => {
-    if (ev.target?.id === "confirm-lgpd-del") {
-      const fbUser = auth.currentUser;
-      localStorage.removeItem("muralhub_saved_accounts_v1");
-      if (fbUser) {
-        await deleteDoc(doc(db, "users", fbUser.uid)).catch(() => {});
-        await fbUser.delete().catch(() => {});
-      }
-    }
-  }, true);
-
-  const origSet = localStorage.setItem.bind(localStorage);
-  localStorage.setItem = function (key, value) {
-
-   
-
-origSet(key, value);
-    if (key !== "muralhub_local_state_v1" || syncing || value === lastJson || !auth.currentUser) return;
-    try {
-      const prev = lastJson ? JSON.parse(lastJson) : {};
-      const curr = JSON.parse(value);
-      lastJson = value;
-      const uid = auth.currentUser.uid;
-      pushCurrentUserToCloud(uid);
-
-      (curr.posts || []).forEach((p) => {
-        if (p.authorId === curr.currentUserId) setDoc(doc(db, "posts", p.id), { ...p, authorUid: uid }, { merge: true }).catch(() => {});
-      });
-      (prev.posts || []).forEach((oldP) => {
-        if (oldP.authorId === curr.currentUserId && !(curr.posts || []).some((np) => np.id === oldP.id)) deleteDoc(doc(db, "posts", oldP.id)).catch(() => {});
-      });
-
-      Object.entries(curr.messagesByChat || {}).forEach(([chatKey, msgs]) => {
-        (msgs || []).forEach((m) => {
-          if (m.senderId === curr.currentUserId && !m._synced) {
-            const recId = chatKey.split("__").find((id) => id !== m.senderId);
-            const rec = (curr.users || []).find((u) => u.id === recId);
-            if (rec?.authUid) {
-              m._synced = true;
-              setDoc(doc(db, "mensagens", m.id), { ...m, chatKey, fromUid: uid, toUid: rec.authUid }).catch(() => {});
-            }
-          }
-        });
-      });
-    } catch (e) {}
-  }; 
-   function applyCloud(patch) {
-    try {
-      const raw = localStorage.getItem("muralhub_local_state_v1");
-      const local = raw ? JSON.parse(raw) : {};
-      const next = { ...local };
-      let newUsersArrived = false;
-
-      if (patch.users) {
-        const merged = [...patch.users];
-        (local.users || []).forEach((lu) => {
-          if (!merged.some((cu) => cu.usernameLower === lu.usernameLower)) merged.push(lu);
-        });
-        if (merged.length > (local.users || []).length) newUsersArrived = true;
-        next.users = merged;
-      }
-      if (patch.posts) next.posts = patch.posts;
-      if (patch.messagesByChat) next.messagesByChat = { ...(local.messagesByChat || {}), ...patch.messagesByChat };
-
-      localStorage.removeItem("muralhub_saved_accounts_v1");
-      const str = JSON.stringify(next);
-      if (str !== raw) {
-        syncing = true; lastJson = str;
-        origSet("muralhub_local_state_v1", str);
-        syncing = false;
-
-        if (!next.currentUserId && newUsersArrived && !sessionStorage.getItem("mh_synced_reload")) {
-          sessionStorage.setItem("mh_synced_reload", "1");
-          location.reload();
-          return;
-        }
-        if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
-      }
-    } catch (e) { syncing = false; }
-  }
- 
-
-  onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }));
-  onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
-
-     window.__MH_SEND_DM = async (msgObj, target) => {
-    try {
-      let fbUser = auth.currentUser;
-      const raw = localStorage.getItem("muralhub_local_state_v1");
-      const loc = raw ? JSON.parse(raw) : {};
-      const me = (loc.users || []).find((u) => u.id === loc.currentUserId);
-
-      if (!fbUser && me?.email && me?.password) {
-        const cred = await signInWithEmailAndPassword(auth, me.email.toLowerCase(), me.password).catch(() => null)
-          || await createUserWithEmailAndPassword(auth, me.email.toLowerCase(), me.password).catch(() => null);
-        fbUser = cred?.user || auth.currentUser;
-      }
-      if (!fbUser) return;
-      pushCurrentUserToCloud(fbUser.uid);
-
-      await setDoc(doc(db, "mensagens", msgObj.id), {
-        ...msgObj,
-        fromUid: fbUser.uid,
-        toUid: target?.authUid || target?.id || "",
-        fromUser: (me?.usernameLower || me?.username || "").toLowerCase(),
-        toUser: (target?.usernameLower || target?.username || "").toLowerCase()
-      });
-    } catch (e) {}
-  };
-
-  const syncUsersNow = (docs) => {
-    const raw = localStorage.getItem("muralhub_local_state_v1");
-    const st = raw ? JSON.parse(raw) : {};
-    const map = new Map();
-    (st.users || []).forEach(u => { const k = (u.usernameLower || u.username || u.id || "").toLowerCase(); if (k) map.set(k, u); });
-    docs.forEach(cu => { const k = (cu.usernameLower || cu.username || cu.id || "").toLowerCase(); if (k) map.set(k, { ...(map.get(k) || {}), ...cu }); });
-    const active = Array.from(map.values()).filter(u => !u.isBanned && u.status !== "banned" && !u.deleted);
-    st.users = active;
-    origSet("muralhub_local_state_v1", JSON.stringify(st));
-    document.querySelectorAll("#admin-panel div, [data-admin-card], .mh-card").forEach(box => {
-      if (/usu[áa]rios/i.test(box.textContent || "") && box.children.length <= 4) {
-        const n = Array.from(box.querySelectorAll("div, span, p, h2, h3")).find(el => /^\d+$/.test((el.textContent || "").trim()));
-        if (n) n.textContent = String(active.length);
-      }
-    });
-  };
-  getDocs(collection(db, "users")).then(s => syncUsersNow(s.docs.map(d => d.data()))).catch(() => {});
-  onSnapshot(collection(db, "users"), s => syncUsersNow(s.docs.map(d => d.data())), () => {});
+  getDocs(collection(db, "users")).then((s) => applyCloud({ users: s.docs.map((d) => d.data()) })).catch(() => {});
+  onSnapshot(collection(db, "users"), (s) => applyCloud({ users: s.docs.map((d) => d.data()) }), () => {});
 
   onAuthStateChanged(auth, (fbUser) => {
     if (!fbUser) return;
-    pushCurrentUserToCloud(fbUser.uid);
+    pushUser(fbUser.uid);
+    onSnapshot(collection(db, "posts"), (s) => applyCloud({ posts: s.docs.map((d) => d.data()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) }));
     onSnapshot(collection(db, "mensagens"), (s) => {
-      const raw = localStorage.getItem("muralhub_local_state_v1");
-      const loc = raw ? JSON.parse(raw) : {};
-      const myId = loc.currentUserId;
-      const me = (loc.users || []).find((u) => u.id === myId);
-      const myUname = (me?.usernameLower || me?.username || "").toLowerCase();
-      const grouped = {};
-
+      const loc = JSON.parse(localStorage.getItem(SK) || "{}");
+      const myId = loc.currentUserId, me = (loc.users || []).find((u) => u.id === myId);
+      const myUn = (me?.usernameLower || me?.username || "").toLowerCase(), grouped = {};
       s.docs.map((d) => d.data()).filter((m) =>
-        m.fromUid === fbUser.uid || m.toUid === fbUser.uid ||
-        (myId && (m.senderId === myId || m.toUserId === myId || (m.chatKey && m.chatKey.split("__").includes(myId)))) ||
-        (myUname && (m.fromUser === myUname || m.toUser === myUname))
+        m.fromUid === fbUser.uid || m.toUid === fbUser.uid || (myId && (m.senderId === myId || m.toUserId === myId)) || (myUn && (m.fromUser === myUn || m.toUser === myUn))
       ).forEach((m) => {
-        const sender = (loc.users || []).find((u) => u.id === m.senderId || (u.usernameLower || u.username || "").toLowerCase() === m.fromUser);
-        const receiver = (loc.users || []).find((u) => u.id === m.toUserId || (u.usernameLower || u.username || "").toLowerCase() === m.toUser);
-        const realKey = (sender && receiver) ? [sender.id, receiver.id].sort().join("__") : m.chatKey;
-        if (!realKey) return;
-        const normalized = { ...m, senderId: sender ? sender.id : m.senderId, chatKey: realKey };
-        (grouped[realKey] = grouped[realKey] || []).push(normalized);
+        const sdr = (loc.users || []).find((u) => u.id === m.senderId || (u.usernameLower || u.username || "").toLowerCase() === m.fromUser);
+        const rcv = (loc.users || []).find((u) => u.id === m.toUserId || (u.usernameLower || u.username || "").toLowerCase() === m.toUser);
+        const rk = (sdr && rcv) ? [sdr.id, rcv.id].sort().join("__") : m.chatKey;
+        if (rk) (grouped[rk] = grouped[rk] || []).push({ ...m, senderId: sdr ? sdr.id : m.senderId, chatKey: rk });
       });
-
       Object.values(grouped).forEach((a) => a.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0)));
       applyCloud({ messagesByChat: grouped });
-      if (document.getElementById("mh-safe-chat") && window.openSafeChat) window.openSafeChat();
     });
   });
 </script>
 
 <script>
-document.addEventListener("submit", function(e) {
-  const ta = e.target.querySelector("textarea");
-  if (ta && e.target.closest("#mh-safe-chat")) {
-    setTimeout(() => {
-      document.querySelectorAll("#mh-safe-chat textarea").forEach(el => {
-        el.value = "";
-        el.style.height = "auto";
-        el.focus();
-      });
-    }, 30);
-  }
-}, true);
-</script>
-<script>
 (function(){
-  const SK="muralhub_local_state_v1";
-  const getSt=()=>{try{return JSON.parse(localStorage.getItem(SK)||"{}");}catch(e){return{};}};
-  const setSt=(s)=>localStorage.setItem(SK,JSON.stringify(s));
-  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
+  const SK = "muralhub_local_state_v1";
+  let busy = false, lastSig = "";
 
-  function attachComments(){
-    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
-    if(!me)return;
-    document.querySelectorAll("#main-view-container article, #main-view-container .mh-card").forEach((card,idx)=>{
-      if(card.dataset.mhCmtAttached)return;
-      const likeBtn=Array.from(card.querySelectorAll("button")).find(b=>/curtir|❤|💛|🤍|like/i.test(b.textContent||""));
-      if(!likeBtn)return;
-      card.dataset.mhCmtAttached="1";
-
-      const post=st.posts?.[idx];
-      if(!post)return;
-      post.comments=Array.isArray(post.comments)?post.comments:[];
-
-      const cmtBtn=mk("button","ml-2 px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold hover:opacity-80 transition","💬 "+post.comments.length);
-      cmtBtn.type="button";
-      likeBtn.insertAdjacentElement("afterend",cmtBtn);
-
-      const box=mk("div","hidden mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5");
-      const list=mk("div","space-y-2 max-h-52 overflow-y-auto");
-
-      const renderList=()=>{
-        const sNow=getSt(),pNow=(sNow.posts||[]).find(x=>x.id===post.id)||post;
-        const cmts=Array.isArray(pNow.comments)?pNow.comments:[];
-        cmtBtn.textContent="💬 "+cmts.length;
-        list.innerHTML="";
-        if(!cmts.length)list.append(mk("div","text-[11px] text-slate-400","Nenhum comentário ainda. Seja o primeiro!"));
-        cmts.forEach(c=>{
-          const au=(sNow.users||[]).find(u=>u.id===c.authorId);
-          const row=mk("div","p-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs space-y-0.5");
-          const top=mk("div","flex items-center justify-between");
-          const who=mk("span","font-bold text-amber-600 dark:text-amber-400","@"+(au?.username||"usuario"));
-          top.append(who);
-          if(c.authorId===me.id||pNow.authorId===me.id){
-            const del=mk("button","text-[10px] text-rose-500 font-bold","Excluir");
-            del.type="button";
-            del.onclick=()=>{
-              const s2=getSt(),p2=(s2.posts||[]).find(x=>x.id===post.id);
-              if(p2){p2.comments=(p2.comments||[]).filter(x=>x.id!==c.id);setSt(s2);renderList();}
-            };
-            top.append(del);
-          }
-          row.append(top,mk("div","break-words whitespace-pre-wrap",c.text));
-          list.append(row);
-        });
-      };
-
-      const form=mk("form","flex gap-2");
-      const inp=mk("input","flex-1 rounded-xl px-3 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 outline-none");
-      inp.placeholder="Escreva um comentário...";
-      const snd=mk("button","px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold","Comentar");
-      snd.type="submit";
-
-      form.onsubmit=(e)=>{
-        e.preventDefault();
-        const txt=inp.value.trim();
-        if(!txt)return;
-        const s2=getSt(),p2=(s2.posts||[]).find(x=>x.id===post.id);
-        if(!p2)return;
-        p2.comments=Array.isArray(p2.comments)?p2.comments:[];
-        p2.comments.push({id:"cmt_"+Date.now(),authorId:me.id,text:txt,createdAt:Date.now()});
-        setSt(s2);
-        inp.value="";
-        renderList();
-      };
-
-      cmtBtn.onclick=()=>{
-        box.classList.toggle("hidden");
-        if(!box.classList.contains("hidden")){renderList();inp.focus();}
-      };
-
-      form.append(inp,snd);
-      box.append(list,form);
-      card.append(box);
-    });
-  }
-
-  setInterval(attachComments,600);
-})();
-</script>
-<script>
-(function(){
-  const SK="muralhub_local_state_v1";
-  const getSt=()=>{try{return JSON.parse(localStorage.getItem(SK)||"{}");}catch(e){return{};}};
-  const setSt=(s)=>localStorage.setItem(SK,JSON.stringify(s));
-  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
-
-  function toggleFollowUser(targetId){
-    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
-    const tg=(st.users||[]).find(u=>u.id===targetId);
-    if(!me||!tg||me.id===tg.id)return;
-    me.following=Array.isArray(me.following)?me.following:[];
-    tg.followRequests=Array.isArray(tg.followRequests)?tg.followRequests:[];
-    const idx=me.following.indexOf(tg.id);
-    if(idx>=0){me.following.splice(idx,1);}
-    else if(tg.isPrivate){
-      if(!tg.followRequests.includes(me.id))tg.followRequests.push(me.id);
-    }else{me.following.push(tg.id);}
-    setSt(st);
-  }
-
-  window.openUserProfileModal=function(uid){
-    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
-    const u=(st.users||[]).find(x=>x.id===uid);
-    if(!me||!u)return;
-    let ov=document.getElementById("mh-user-prof-modal");
-    if(!ov){
-      ov=mk("div","fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 md:p-6");
-      ov.id="mh-user-prof-modal";
-      document.body.append(ov);
-    }
-    ov.innerHTML="";
-    const card=mk("div","w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl");
-    const top=mk("div","flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3");
-    top.append(mk("div","font-extrabold text-sm","@"+u.username+(u.isPrivate?" 🔒":"")));
-    const cls=mk("button","px-3 py-1 rounded-xl bg-slate-200 dark:bg-slate-800 text-xs font-extrabold","Fechar ✕");
-    cls.type="button";cls.onclick=()=>ov.remove();top.append(cls);card.append(top);
-
-    const head=mk("div","flex items-center justify-between gap-3");
-    const left=mk("div","flex items-center gap-3");
-    const av=mk("img","w-14 h-14 rounded-2xl object-cover bg-slate-300");av.src=u.avatarUrl||"";
-    const info=mk("div");
-    info.append(mk("div","font-extrabold text-base",u.displayName||u.username));
-    if(u.pronouns)info.append(mk("div","text-[11px] text-amber-500 font-bold",u.pronouns));
-    left.append(av,info);head.append(left);
-
-    if(u.id!==me.id){
-      const isFol=(me.following||[]).includes(u.id);
-      const isReq=(u.followRequests||[]).includes(me.id);
-      const fBtn=mk("button","px-4 py-2 rounded-2xl text-xs font-extrabold transition "+(isFol?"bg-slate-200 dark:bg-slate-800":isReq?"bg-amber-500/20 text-amber-500":"bg-amber-400 text-slate-950"),isFol?"Seguindo":isReq?"Solicitado":"Seguir");
-      fBtn.type="button";
-      fBtn.onclick=()=>{toggleFollowUser(u.id);openUserProfileModal(u.id);};
-      head.append(fBtn);
-    }
-    card.append(head);
-
-    if(u.bio)card.append(mk("p","text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words",u.bio));
-
-    const userPosts=(st.posts||[]).filter(p=>p.authorId===u.id);
-    const followersCount=(st.users||[]).filter(x=>(x.following||[]).includes(u.id)).length;
-    const followingCount=(u.following||[]).length;
-
-    const stats=mk("div","grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-center");
-    const s1=mk("div");s1.append(mk("div","font-extrabold text-sm",String(userPosts.length)),mk("div","text-[11px] text-slate-400","Publicações"));
-    const s2=mk("div");s2.append(mk("div","font-extrabold text-sm",u.hideFollowers&&u.id!==me.id?"—":String(followersCount)),mk("div","text-[11px] text-slate-400","Seguidores"));
-    const s3=mk("div");s3.append(mk("div","font-extrabold text-sm",u.hideFollowing&&u.id!==me.id?"—":String(followingCount)),mk("div","text-[11px] text-slate-400","Seguindo"));
-    stats.append(s1,s2,s3);card.append(stats);
-
-    const canSee=!u.isPrivate||u.id===me.id||(me.following||[]).includes(u.id);
-    if(!canSee){
-      card.append(mk("div","p-6 text-center text-xs text-slate-400 bg-slate-50 dark:bg-slate-800/40 rounded-2xl","🔒 Esta conta é privada. Siga para ver as publicações no mural."));
-    }else{
-      card.append(mk("div","text-xs font-extrabold uppercase text-slate-400 pt-1","Publicações no Mural ("+userPosts.length+")"));
-      if(!userPosts.length)card.append(mk("div","text-xs text-slate-400 py-3","Nenhuma publicação ainda."));
-      userPosts.forEach(p=>{
-        const pc=mk("div","p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 space-y-2");
-        if(p.caption)pc.append(mk("p","text-xs whitespace-pre-wrap break-words",p.caption));
-        if(p.mediaDataUrl){const im=mk("img","w-full max-h-64 object-cover rounded-xl");im.src=p.mediaDataUrl;pc.append(im);}
-        pc.append(mk("div","text-[11px] text-slate-400","💛 "+(p.likes||[]).length+" · 💬 "+(p.comments||[]).length));
-        card.append(pc);
-      });
-    }
-    ov.append(card);
-  };
-
-  setInterval(()=>{
-    const st=getSt(),me=(st.users||[]).find(u=>u.id===st.currentUserId);
-    if(!me)return;
-    document.querySelectorAll("#main-view-container article, #main-view-container .mh-card").forEach((card,idx)=>{
-      const post=st.posts?.[idx];
-      if(!post)return;
-      const au=(st.users||[]).find(u=>u.id===post.authorId);
-      if(!au)return;
-
-      if(!card.dataset.mhAuthorLink){
-        card.dataset.mhAuthorLink="1";
-        const hdr=card.firstElementChild;
-        if(hdr){
-          hdr.style.cursor="pointer";
-          hdr.onclick=(e)=>{if(!e.target.closest("button"))openUserProfileModal(au.id);};
-        }
-      }
-
-      if(au.id!==me.id){
-        let btn=card.querySelector(".mh-feed-follow-btn");
-        const isFol=(me.following||[]).includes(au.id);
-        const isReq=(au.followRequests||[]).includes(me.id);
-        if(!btn){
-          btn=mk("button","mh-feed-follow-btn ml-auto px-3 py-1 rounded-xl text-[11px] font-extrabold transition");
-          btn.type="button";
-          btn.onclick=(e)=>{e.stopPropagation();toggleFollowUser(au.id);};
-          const hdr=card.firstElementChild;
-          if(hdr)hdr.append(btn);
-        }
-        btn.textContent=isFol?"Seguindo":isReq?"Solicitado":"Seguir";
-        btn.className="mh-feed-follow-btn ml-auto px-3 py-1 rounded-xl text-[11px] font-extrabold transition "+(isFol?"bg-slate-200 dark:bg-slate-800":isReq?"bg-amber-500/20 text-amber-500":"bg-amber-400 text-slate-950");
-      }
-    });
-
-    const profNav=document.querySelector('.js-nav-item.bg-brand-400[data-nav="profile"]');
-    const box=document.getElementById("main-view-container");
-    if(profNav && box && !box.querySelector("#mh-my-stats")){
-      const myPosts=(st.posts||[]).filter(p=>p.authorId===me.id).length;
-      const myFollowers=(st.users||[]).filter(x=>(x.following||[]).includes(me.id)).length;
-      const myFollowing=(me.following||[]).length;
-      const bar=mk("div","grid grid-cols-3 gap-2 p-3 mb-3 rounded-2xl bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border text-center shadow-sm");
-      bar.id="mh-my-stats";
-      const b1=mk("div");b1.append(mk("div","font-extrabold text-sm",String(myPosts)),mk("div","text-[11px] text-slate-400","Publicações"));
-      const b2=mk("div");b2.append(mk("div","font-extrabold text-sm",String(myFollowers)),mk("div","text-[11px] text-slate-400","Seguidores"));
-      const b3=mk("div");b3.append(mk("div","font-extrabold text-sm",String(myFollowing)),mk("div","text-[11px] text-slate-400","Seguindo"));
-      bar.append(b1,b2,b3);
-      box.prepend(bar);
-    }
-  },600);
-})();
-</script>
-
-<script>
-(function(){
-  const SK="muralhub_local_state_v1";
-  const getSt=()=>{try{return JSON.parse(localStorage.getItem(SK)||"{}");}catch(e){return{};}};
-  const mk=(t,c,tx)=>{const e=document.createElement(t);if(c)e.className=c;if(tx!==undefined)e.textContent=tx;return e;};
-
-  setInterval(()=>{
-    const expNav=document.querySelector('.js-nav-item.bg-brand-400[data-nav="explore"]');
-    const box=document.getElementById("main-view-container");
-    if(!expNav||!box)return;
-
-    Array.from(box.children).forEach(ch=>{
-      if(ch.id!=="mh-explore-search")ch.style.display="none";
-    });
-
-    if(box.querySelector("#mh-explore-search"))return;
-
-    const wrap=mk("div","space-y-3");
-    wrap.id="mh-explore-search";
-
-    const inp=mk("input","mh-input w-full rounded-2xl px-4 py-3 text-xs bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border shadow-sm outline-none");
-    inp.type="text";
-    inp.placeholder="🔍 Pesquisar @usuario...";
-
-    const res=mk("div","space-y-2");
-
-    inp.oninput=()=>{
-      const q=inp.value.trim().toLowerCase().replace(/^@/,"");
-      res.innerHTML="";
-      if(!q)return;
-      const st=getSt();
-      const found=(st.users||[]).filter(u=>(u.username||"").toLowerCase().includes(q)||(u.displayName||"").toLowerCase().includes(q));
-      if(!found.length){
-        res.append(mk("div","text-xs text-slate-400 text-center py-4","Nenhum usuário encontrado com esse @."));
-        return;
-      }
-      found.forEach(u=>{
-        const row=mk("button","w-full flex items-center justify-between p-3 rounded-2xl bg-white dark:bg-darkbg-surface border border-slate-200 dark:border-darkbg-border hover:border-amber-400 transition text-left");
-        row.type="button";
-        row.onclick=()=>{if(window.openUserProfileModal)window.openUserProfileModal(u.id);};
-        const left=mk("div","flex items-center gap-3");
-        const av=mk("img","w-10 h-10 rounded-xl object-cover bg-slate-300");av.src=u.avatarUrl||"";
-        const tx=mk("div");
-        tx.append(mk("div","text-xs font-extrabold",u.displayName||u.username),mk("div","text-[11px] text-slate-400","@"+u.username+(u.isPrivate?" 🔒":"")));
-        left.append(av,tx);
-        row.append(left,mk("span","text-[11px] font-bold text-amber-500","Ver perfil →"));
-        res.append(row);
-      });
-    };
-
-    wrap.append(inp,res);
-    box.prepend(wrap);
-  },300);
-})();
-</script>
-
-<script>
-(function(){
-  const SK="muralhub_local_state_v1";
-  let pushedIds=new Set();
-  setInterval(()=>{
-    try{
-      const raw=localStorage.getItem(SK);
-      if(!raw)return;
-      const st=JSON.parse(raw);
-      const me=(st.users||[]).find(u=>u.id===st.currentUserId);
-      if(!me||!me.email)return;
-      const key=me.id+"_"+(me.username||"")+"_"+(me.avatarUrl||"").length;
-      if(!pushedIds.has(key)&&window.__MH_SAVE_PROFILE){
-        pushedIds.add(key);
-        window.__MH_SAVE_PROFILE(me,me.password||"");
-      }
-    }catch(e){}
-  },1500);
-})();
-
-</script>
-<script>
-(function(){
-  const SK="muralhub_local_state_v1";
-  setInterval(()=>{
-    try{
-      const raw=localStorage.getItem(SK);
-      if(!raw)return;
-      const st=JSON.parse(raw);
-      if(!Array.isArray(st.users))return;
-      const activeUsers=st.users.filter(u=>!u.isBanned && u.status!=="banned" && !u.deleted);
-      if(activeUsers.length!==st.users.length){
-        st.users=activeUsers;
-        if(st.currentUserId && !activeUsers.some(u=>u.id===st.currentUserId)){
-          st.currentUserId=null;
-          localStorage.setItem(SK,JSON.stringify(st));
-          location.reload();
-          return;
-        }
-        localStorage.setItem(SK,JSON.stringify(st));
-      }
-    }catch(e){}
-  },1000);
-})();
-</script>
-<script>
-(function(){
-  const SK="muralhub_local_state_v1";
-  function shrinkDataUrl(dataUrl, cb){
-    if(!dataUrl || !dataUrl.startsWith("data:image") || dataUrl.length < 90000) return cb(dataUrl);
+  function shrinkAvatar(dataUrl, cb) {
+    if (!dataUrl || !dataUrl.startsWith("data:image") || dataUrl.length < 85000) return cb(dataUrl || "");
     const img = new Image();
     img.onload = () => {
       const c = document.createElement("canvas");
       const max = 220;
       let w = img.width, h = img.height;
-      if(w > h){ if(w > max){ h = Math.round(h * max / w); w = max; } }
-      else { if(h > max){ w = Math.round(w * max / h); h = max; } }
+      if (w > h) { if (w > max) { h = Math.round(h * max / w); w = max; } }
+      else { if (h > max) { w = Math.round(w * max / h); h = max; } }
       c.width = w; c.height = h;
       c.getContext("2d").drawImage(img, 0, 0, w, h);
       cb(c.toDataURL("image/jpeg", 0.78));
     };
-    img.onerror = () => cb(dataUrl);
+    img.onerror = () => cb("");
     img.src = dataUrl;
   }
 
-  let busy = false;
-  setInterval(()=>{
-    if(busy) return;
-    try{
+  setInterval(() => {
+    if (busy) return;
+    try {
       const raw = localStorage.getItem(SK);
-      if(!raw) return;
+      if (!raw) return;
       const st = JSON.parse(raw);
       const me = (st.users || []).find(u => u.id === st.currentUserId);
-      if(!me) return;
-      if(me.avatarUrl && me.avatarUrl.startsWith("data:image") && me.avatarUrl.length >= 90000){
+      if (!me) return;
+
+      if (me.avatarUrl && me.avatarUrl.startsWith("data:image") && me.avatarUrl.length >= 85000) {
         busy = true;
-        shrinkDataUrl(me.avatarUrl, (small)=>{
+        shrinkAvatar(me.avatarUrl, (small) => {
           me.avatarUrl = small;
           localStorage.setItem(SK, JSON.stringify(st));
-          if(window.__MH_SAVE_PROFILE) window.__MH_SAVE_PROFILE(me, me.password || "");
           busy = false;
         });
+        return;
       }
-    }catch(e){ busy = false; }
-  }, 1500);
+
+      const sig = JSON.stringify({ d: me.displayName, u: me.username, a: me.avatarUrl, b: me.bio, p: me.pronouns, g: me.gender, pr: me.isPrivate });
+      if (sig !== lastSig) {
+        lastSig = sig;
+        localStorage.setItem(SK, JSON.stringify(st));
+      }
+    } catch (e) { busy = false; }
+  }, 1200);
 })();
 </script>
+<script>
+(function(){
+  const SK = "muralhub_local_state_v1";
+  setInterval(() => {
+    try {
+      const raw = localStorage.getItem(SK);
+      if (!raw) return;
+      const st = JSON.parse(raw);
+      if (!Array.isArray(st.users)) return;
 
+      const active = st.users.filter(u => !u.isBanned && u.status !== "banned" && !u.deleted);
+      if (active.length !== st.users.length) {
+        st.users = active;
+        if (st.currentUserId && !active.some(u => u.id === st.currentUserId)) {
+          st.currentUserId = null;
+          localStorage.setItem(SK, JSON.stringify(st));
+          location.reload();
+          return;
+        }
+        localStorage.setItem(SK, JSON.stringify(st));
+      }
+
+      if (typeof store !== "undefined" && Array.isArray(store.users) && store.users.length !== active.length) {
+        store.users.splice(0, store.users.length, ...active);
+      }
+
+      document.querySelectorAll("#admin-panel div, [data-admin-card], .mh-card").forEach(box => {
+        if (/usu[áa]rios/i.test(box.textContent || "") && box.children.length <= 4) {
+          const n = Array.from(box.querySelectorAll("div, span, p, h2, h3")).find(el => /^\d+$/.test((el.textContent || "").trim()));
+          if (n && n.textContent !== String(active.length)) n.textContent = String(active.length);
+        }
+      });
+    } catch (e) {}
+  }, 1000);
+})();
+</script>
 
 </body>
 </html>
