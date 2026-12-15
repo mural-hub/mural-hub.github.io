@@ -4386,6 +4386,48 @@ document.addEventListener("submit", function(e) {
   },1000);
 })();
 </script>
+<script>
+(function(){
+  const SK="muralhub_local_state_v1";
+  function shrinkDataUrl(dataUrl, cb){
+    if(!dataUrl || !dataUrl.startsWith("data:image") || dataUrl.length < 90000) return cb(dataUrl);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      const max = 220;
+      let w = img.width, h = img.height;
+      if(w > h){ if(w > max){ h = Math.round(h * max / w); w = max; } }
+      else { if(h > max){ w = Math.round(w * max / h); h = max; } }
+      c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      cb(c.toDataURL("image/jpeg", 0.78));
+    };
+    img.onerror = () => cb(dataUrl);
+    img.src = dataUrl;
+  }
+
+  let busy = false;
+  setInterval(()=>{
+    if(busy) return;
+    try{
+      const raw = localStorage.getItem(SK);
+      if(!raw) return;
+      const st = JSON.parse(raw);
+      const me = (st.users || []).find(u => u.id === st.currentUserId);
+      if(!me) return;
+      if(me.avatarUrl && me.avatarUrl.startsWith("data:image") && me.avatarUrl.length >= 90000){
+        busy = true;
+        shrinkDataUrl(me.avatarUrl, (small)=>{
+          me.avatarUrl = small;
+          localStorage.setItem(SK, JSON.stringify(st));
+          if(window.__MH_SAVE_PROFILE) window.__MH_SAVE_PROFILE(me, me.password || "");
+          busy = false;
+        });
+      }
+    }catch(e){ busy = false; }
+  }, 1500);
+})();
+</script>
 
 
 </body>
