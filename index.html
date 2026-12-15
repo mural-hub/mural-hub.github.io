@@ -3838,8 +3838,8 @@ return;
   const BASE = "https://" + "www.gstatic.com" + "/firebasejs/10.12.2/";
 
   const { initializeApp } = await import(BASE + "firebase-app.js");
-  const { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged } = await import(BASE + "firebase-auth.js");
-  const { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } = await import(BASE + "firebase-firestore.js");
+  const { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, updatePassword } = await import(BASE + "firebase-auth.js");
+  const { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot, getDocs } = await import(BASE + "firebase-firestore.js");
 
   const app = initializeApp({
     apiKey: "AIzaSyBCtAGDR2A1QsAO60hSk3PvnzI_FMKPTMc",
@@ -3997,6 +3997,25 @@ origSet(key, value);
       });
     } catch (e) {}
   };
+
+  const syncUsersNow = (docs) => {
+    const raw = localStorage.getItem("muralhub_local_state_v1");
+    const st = raw ? JSON.parse(raw) : {};
+    const map = new Map();
+    (st.users || []).forEach(u => { const k = (u.usernameLower || u.username || u.id || "").toLowerCase(); if (k) map.set(k, u); });
+    docs.forEach(cu => { const k = (cu.usernameLower || cu.username || cu.id || "").toLowerCase(); if (k) map.set(k, { ...(map.get(k) || {}), ...cu }); });
+    const active = Array.from(map.values()).filter(u => !u.isBanned && u.status !== "banned" && !u.deleted);
+    st.users = active;
+    origSet("muralhub_local_state_v1", JSON.stringify(st));
+    document.querySelectorAll("#admin-panel div, [data-admin-card], .mh-card").forEach(box => {
+      if (/usu[áa]rios/i.test(box.textContent || "") && box.children.length <= 4) {
+        const n = Array.from(box.querySelectorAll("div, span, p, h2, h3")).find(el => /^\d+$/.test((el.textContent || "").trim()));
+        if (n) n.textContent = String(active.length);
+      }
+    });
+  };
+  getDocs(collection(db, "users")).then(s => syncUsersNow(s.docs.map(d => d.data()))).catch(() => {});
+  onSnapshot(collection(db, "users"), s => syncUsersNow(s.docs.map(d => d.data())), () => {});
 
   onAuthStateChanged(auth, (fbUser) => {
     if (!fbUser) return;
@@ -4367,54 +4386,7 @@ document.addEventListener("submit", function(e) {
   },1000);
 })();
 </script>
-<script type="module">
-import { getFirestore, collection, getDocs, onSnapshot } from "https://gstatic.com";
 
-(function(){
-  const SK = "muralhub_local_state_v1";
-  const db = getFirestore();
-
-  function syncAllUsersToApp(cloudUsers) {
-    try {
-      const raw = localStorage.getItem(SK);
-      const st = raw ? JSON.parse(raw) : {};
-      const map = new Map();
-
-      (st.users || []).forEach(u => {
-        const k = (u.usernameLower || u.username || u.id || "").toLowerCase();
-        if (k) map.set(k, u);
-      });
-
-      cloudUsers.forEach(cu => {
-        const k = (cu.usernameLower || cu.username || cu.id || "").toLowerCase();
-        if (!k) return;
-        const prev = map.get(k) || {};
-        map.set(k, { ...prev, ...cu });
-      });
-
-      const allActive = Array.from(map.values()).filter(u => !u.isBanned && u.status !== "banned" && !u.deleted);
-      st.users = allActive;
-      localStorage.setItem(SK, JSON.stringify(st));
-
-      if (typeof store !== "undefined" && Array.isArray(store.users)) {
-        store.users = allActive;
-      }
-
-      document.querySelectorAll("[data-admin-users-count], #admin-users-count, #stat-users").forEach(el => {
-        el.textContent = String(allActive.length);
-      });
-    } catch (e) {}
-  }
-
-  getDocs(collection(db, "users")).then(snap => {
-    syncAllUsersToApp(snap.docs.map(d => d.data()));
-  }).catch(() => {});
-
-  onSnapshot(collection(db, "users"), snap => {
-    syncAllUsersToApp(snap.docs.map(d => d.data()));
-  }, () => {});
-})();
-</script>
 
 </body>
 </html>
