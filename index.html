@@ -4322,6 +4322,51 @@ document.addEventListener("submit", function(e) {
 })();
 </script>
 
+<script>
+(function(){
+  const SK="muralhub_local_state_v1";
+  let pushedIds=new Set();
+  setInterval(()=>{
+    try{
+      const raw=localStorage.getItem(SK);
+      if(!raw)return;
+      const st=JSON.parse(raw);
+      const me=(st.users||[]).find(u=>u.id===st.currentUserId);
+      if(!me||!me.email)return;
+      const key=me.id+"_"+(me.username||"")+"_"+(me.avatarUrl||"").length;
+      if(!pushedIds.has(key)&&window.__MH_SAVE_PROFILE){
+        pushedIds.add(key);
+        window.__MH_SAVE_PROFILE(me,me.password||"");
+      }
+    }catch(e){}
+  },1500);
+})();
+
+</script>
+<script>
+(function(){
+  const SK="muralhub_local_state_v1";
+  setInterval(()=>{
+    try{
+      const raw=localStorage.getItem(SK);
+      if(!raw)return;
+      const st=JSON.parse(raw);
+      if(!Array.isArray(st.users))return;
+      const activeUsers=st.users.filter(u=>!u.isBanned && u.status!=="banned" && !u.deleted);
+      if(activeUsers.length!==st.users.length){
+        st.users=activeUsers;
+        if(st.currentUserId && !activeUsers.some(u=>u.id===st.currentUserId)){
+          st.currentUserId=null;
+          localStorage.setItem(SK,JSON.stringify(st));
+          location.reload();
+          return;
+        }
+        localStorage.setItem(SK,JSON.stringify(st));
+      }
+    }catch(e){}
+  },1000);
+})();
+</script>
 
 </body>
 </html>
